@@ -402,7 +402,7 @@ async def get_dataset(dataset_id: str):
 
 @api_router.post("/chat", response_model=ChatResponse)
 async def chat_with_data(request: ChatRequest):
-    """Chat with data using AI"""
+    """Chat with data using AI with smart fallback"""
     try:
         # Fetch dataset from MongoDB
         dataset = await db.datasets.find_one({"id": request.dataset_id}, {"_id": 0})
@@ -412,6 +412,53 @@ async def chat_with_data(request: ChatRequest):
         
         # Prepare context (keep concise)
         df = pd.DataFrame(dataset['raw_data'])
+        
+        # For simple statistical questions, answer directly without AI
+        question_lower = request.message.lower()
+        
+        # Check for summary/basic stats questions
+        if any(word in question_lower for word in ['summary', 'overview', 'statistics', 'stats']):
+            numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+            categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            
+            response_text = f"""**Dataset Summary:**
+
+• Total Records: {len(df):,}
+• Numeric Columns: {', '.join(numeric_cols[:5]) if numeric_cols else 'None'}
+• Categorical Columns: {', '.join(categorical_cols[:5]) if categorical_cols else 'None'}
+
+**Quick Statistics:**
+"""
+            if numeric_cols:
+                for col in numeric_cols[:3]:
+                    if col in df.columns:
+                        response_text += f"\n• {col}: Mean = {df[col].mean():.2f}, Min = {df[col].min():.2f}, Max = {df[col].max():.2f}"
+            
+            return ChatResponse(response=response_text, context_used=True)
+        
+        # Check for top/best performers
+        if any(word in question_lower for word in ['top', 'best', 'highest', 'max', 'maximum']):
+            # Find numeric columns and categorical columns
+            numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+            categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            
+            if numeric_cols and categorical_cols:
+                value_col = numeric_cols[0]
+                cat_col = categorical_cols[-1]  # Try last one (often not ID)
+                
+                # Skip ID columns
+                for col in categorical_cols:
+                    if 'id' not in col.lower() and 'order' not in col.lower():
+                        cat_col = col
+                        break
+                
+                top_performers = df.groupby(cat_col)[value_col].sum().sort_values(ascending=False).head(5)
+                
+                response_text = f"**Top Performers by {value_col}:**\n\n"
+                for idx, (category, value) in enumerate(top_performers.items(), 1):
+                    response_text += f"{idx}. {category}: {value:,.2f}\n"
+                
+                return ChatResponse(response=response_text, context_used=True)
         
         # Build context for AI
         context = f"""
@@ -423,50 +470,60 @@ async def chat_with_data(request: ChatRequest):
         {df.head(10).to_string()}
         """
         
-        # Initialize chat with improved system prompt
-        chat = LlmChat(
-            api_key=os.environ.get('EMERGENT_LLM_KEY'),
-            session_id=f"chat-{request.dataset_id}",
-            system_message=f"""You are an expert data analyst with deep expertise in statistical analysis, business intelligence, and data storytelling.
-
-Your role is to analyze the provided dataset and deliver actionable insights with:
-1. **Precision**: Use actual numbers and percentages from the data
-2. **Context**: Explain what the numbers mean in business terms
-3. **Patterns**: Identify trends, correlations, and anomalies
-4. **Recommendations**: Provide data-driven suggestions
+        # Try AI with short timeout
+        try:
+            chat = LlmChat(
+                api_key=os.environ.get('EMERGENT_LLM_KEY'),
+                session_id=f"chat-{request.dataset_id}",
+                system_message=f"""You are an expert data analyst. Provide concise, data-driven insights.
 
 Dataset Context:
 {context}
 
 Guidelines:
-- Always reference specific data points and calculations
-- Explain statistical significance when relevant
-- Compare values to show relationships (e.g., "Product A outsells Product B by 35%")
-- For trend questions, describe direction, magnitude, and potential causes
-- For prediction questions, explain your reasoning based on visible patterns
-- Keep responses clear, structured, and actionable"""
-        ).with_model("openai", "gpt-5")
-        
-        user_message = UserMessage(text=request.message)
-        response = await chat.send_message(user_message)
-        
-        # Store chat history
-        chat_doc = {
-            "dataset_id": request.dataset_id,
-            "message": request.message,
-            "response": response,
-            "timestamp": datetime.now(timezone.utc).isoformat()
-        }
-        await db.chat_history.insert_one(chat_doc)
-        
-        return ChatResponse(response=response, context_used=True)
+- Reference specific numbers from the data
+- Keep responses under 200 words
+- Focus on actionable insights"""
+            ).with_model("openai", "gpt-5")
+            
+            user_message = UserMessage(text=request.message)
+            response = await chat.send_message(user_message)
+            
+            # Store chat history
+            chat_doc = {
+                "dataset_id": request.dataset_id,
+                "message": request.message,
+                "response": response,
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            }
+            await db.chat_history.insert_one(chat_doc)
+            
+            return ChatResponse(response=response, context_used=True)
+            
+        except Exception as ai_error:
+            logging.error(f"AI chat error: {ai_error}")
+            # Provide helpful fallback
+            return ChatResponse(
+                response=f"""I can help analyze your data! Here are some insights:
+
+**Dataset:** {dataset['name']}
+**Size:** {len(df):,} rows
+
+For detailed analysis, try asking:
+• "Show me summary statistics"
+• "What are the top performers?"
+• "Show me trends in [column name]"
+
+Or rephrase your question and I'll try again.""",
+                context_used=False
+            )
+    
     except HTTPException:
         raise
     except Exception as e:
         logging.error(f"Error in chat: {e}")
-        # Return a helpful error message instead of failing completely
         return ChatResponse(
-            response="I'm having trouble connecting to the AI service right now. Please try again in a moment.",
+            response="I encountered an error processing your request. Please try rephrasing your question or ask about specific columns in your data.",
             context_used=False
         )
 
