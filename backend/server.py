@@ -752,7 +752,10 @@ async def chat_with_data(request: ChatRequest):
                         percentage = (count / len(df)) * 100
                         response_text += f"• {value}: {count:,} ({percentage:.1f}%)\n"
                     
-                    return ChatResponse(response=response_text, context_used=True)
+                    # Generate chart for visualization
+                    chart_data = generate_chart_for_query(df, dataset['columns_info'], request.message)
+                    
+                    return ChatResponse(response=response_text, context_used=True, chart_data=chart_data)
                 else:
                     # Categorical column - show breakdown
                     value_counts = df[best_match].value_counts()
