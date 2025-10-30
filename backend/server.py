@@ -64,9 +64,17 @@ class ChatRequest(BaseModel):
     message: str
     chat_history: Optional[List[ChatMessage]] = []
 
+class ChartData(BaseModel):
+    chart_type: str  # 'bar', 'pie', 'line', 'histogram'
+    title: str
+    data: List[Dict[str, Any]]
+    x_axis: Optional[str] = None
+    y_axis: Optional[str] = None
+
 class ChatResponse(BaseModel):
     response: str
     context_used: bool
+    chart_data: Optional[ChartData] = None
 
 # Helper functions
 def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
