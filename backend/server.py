@@ -104,6 +104,38 @@ def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
     
     return columns_info
 
+def generate_dynamic_suggestions(categorical_cols: List[str], numeric_cols: List[str]) -> str:
+    """Generate context-aware suggestions based on actual dataset columns"""
+    suggestions = []
+    
+    # Filter out ID columns
+    clean_categorical = [col for col in categorical_cols if 'id' not in col.lower() and 'order' not in col.lower()]
+    clean_numeric = [col for col in numeric_cols if 'id' not in col.lower()]
+    
+    # Add categorical analysis suggestions
+    if clean_categorical:
+        primary_cat = clean_categorical[0]
+        suggestions.append(f"• 'What is the most common {primary_cat.lower()}?'")
+        suggestions.append(f"• 'Show me {primary_cat.lower()} breakdown'")
+        
+        if len(clean_categorical) > 1:
+            secondary_cat = clean_categorical[1]
+            suggestions.append(f"• 'Compare {primary_cat.lower()} by {secondary_cat.lower()}'")
+    
+    # Add numeric analysis suggestions
+    if clean_numeric:
+        primary_num = clean_numeric[0]
+        suggestions.append(f"• 'What are the {primary_num.lower()} statistics?'")
+        
+        if clean_categorical and clean_numeric:
+            suggestions.append(f"• 'Show {primary_num.lower()} by {clean_categorical[0].lower()}'")
+    
+    # Add general suggestions
+    suggestions.append("• 'Summarize the key trends'")
+    suggestions.append("• 'What insights can you find?'")
+    
+    return '\n'.join(suggestions[:6])  # Limit to 6 suggestions
+
 def get_summary_stats(df: pd.DataFrame) -> Dict[str, Any]:
     """Generate comprehensive summary statistics for the dataset"""
     stats = {}
