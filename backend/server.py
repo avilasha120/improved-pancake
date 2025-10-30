@@ -437,15 +437,32 @@ async def chat_with_data(request: ChatRequest):
             
             return ChatResponse(response=response_text, context_used=True)
         
-        # Check for top/best performers
-        if any(word in question_lower for word in ['top', 'best', 'highest', 'max', 'maximum']):
+        # Check for top/best/popular queries
+        if any(word in question_lower for word in ['top', 'best', 'highest', 'max', 'maximum', 'popular', 'most']):
             # Find numeric columns and categorical columns
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             
+            # Check if asking about categories specifically
+            if 'categor' in question_lower and categorical_cols:
+                # Find product_category or similar column
+                cat_col = None
+                for col in categorical_cols:
+                    if 'categor' in col.lower() or 'product' in col.lower():
+                        cat_col = col
+                        break
+                
+                if cat_col:
+                    value_counts = df[cat_col].value_counts().head(10)
+                    response_text = f"**Most Popular {cat_col}:**\n\n"
+                    for idx, (category, count) in enumerate(value_counts.items(), 1):
+                        response_text += f"{idx}. {category}: {count:,} occurrences\n"
+                    return ChatResponse(response=response_text, context_used=True)
+            
+            # General top performers
             if numeric_cols and categorical_cols:
                 value_col = numeric_cols[0]
-                cat_col = categorical_cols[-1]  # Try last one (often not ID)
+                cat_col = categorical_cols[-1]
                 
                 # Skip ID columns
                 for col in categorical_cols:
@@ -455,8 +472,8 @@ async def chat_with_data(request: ChatRequest):
                 
                 top_performers = df.groupby(cat_col)[value_col].sum().sort_values(ascending=False).head(5)
                 
-                response_text = f"**Top Performers by {value_col}:**\n\n"
-                for idx, (category, value) in enumerate(top_performers.items(), 1):
+                response_text = f"**Top {cat_col} by {value_col}:**\n\n"
+                for idx, (category, value) in enumerate(list(top_performers.items()), 1):
                     response_text += f"{idx}. {category}: {value:,.2f}\n"
                 
                 return ChatResponse(response=response_text, context_used=True)
