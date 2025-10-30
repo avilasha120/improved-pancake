@@ -453,9 +453,9 @@ async def chat_with_data(request: ChatRequest):
             
             # Keyword mapping for similar concepts
             COLUMN_SYNONYMS = {
-                'country': ['city', 'location', 'region', 'country'],
-                'city': ['city', 'location', 'country'],
-                'location': ['city', 'location', 'region', 'country'],
+                'country': ['city', 'location', 'region'],
+                'city': ['city', 'location'],
+                'location': ['city', 'location', 'region'],
                 'product': ['product', 'item', 'category'],
                 'payment': ['payment', 'pay'],
                 'device': ['device', 'platform'],
@@ -465,21 +465,26 @@ async def chat_with_data(request: ChatRequest):
             
             # Check if asking about specific column (with synonyms)
             target_col = None
-            for col in categorical_cols:
-                col_lower = col.lower()
-                # Direct match
-                if any(keyword in question_lower for keyword in [col_lower, col_lower.replace('_', ' ')]):
-                    target_col = col
-                    break
-                # Synonym match
-                for question_word in question_lower.split():
-                    if question_word in COLUMN_SYNONYMS:
-                        synonyms = COLUMN_SYNONYMS[question_word]
+            
+            # First check for direct keyword presence in question
+            for keyword, synonyms in COLUMN_SYNONYMS.items():
+                if keyword in question_lower:
+                    # Found keyword, now find matching column
+                    for col in categorical_cols:
+                        col_lower = col.lower()
                         if any(syn in col_lower for syn in synonyms):
                             target_col = col
                             break
-                if target_col:
-                    break
+                    if target_col:
+                        break
+            
+            # If not found, check for direct column name match
+            if not target_col:
+                for col in categorical_cols:
+                    col_lower = col.lower()
+                    if col_lower in question_lower or col_lower.replace('_', ' ') in question_lower:
+                        target_col = col
+                        break
             
             # If specific column found, return its distribution
             if target_col:
