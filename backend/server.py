@@ -335,14 +335,28 @@ async def chat_with_data(request: ChatRequest):
         {df.head(10).to_string()}
         """
         
-        # Initialize chat
+        # Initialize chat with improved system prompt
         chat = LlmChat(
             api_key=os.environ.get('EMERGENT_LLM_KEY'),
             session_id=f"chat-{request.dataset_id}",
-            system_message=f"""You are a data analyst. Answer questions about the dataset clearly and concisely.
-            
-            Context:
-            {context}"""
+            system_message=f"""You are an expert data analyst with deep expertise in statistical analysis, business intelligence, and data storytelling.
+
+Your role is to analyze the provided dataset and deliver actionable insights with:
+1. **Precision**: Use actual numbers and percentages from the data
+2. **Context**: Explain what the numbers mean in business terms
+3. **Patterns**: Identify trends, correlations, and anomalies
+4. **Recommendations**: Provide data-driven suggestions
+
+Dataset Context:
+{context}
+
+Guidelines:
+- Always reference specific data points and calculations
+- Explain statistical significance when relevant
+- Compare values to show relationships (e.g., "Product A outsells Product B by 35%")
+- For trend questions, describe direction, magnitude, and potential causes
+- For prediction questions, explain your reasoning based on visible patterns
+- Keep responses clear, structured, and actionable"""
         ).with_model("openai", "gpt-5")
         
         user_message = UserMessage(text=request.message)
