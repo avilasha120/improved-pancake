@@ -418,58 +418,68 @@ async def chat_with_data(request: ChatRequest):
         question_lower = request.message.lower()
         
         # Check for distribution/breakdown/split queries
-        if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell']):
+        if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell', 'about']):
             # Look for column name in the question
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             
             # Find column mentioned in question (skip ID columns)
-            target_col = None
-            for col in categorical_cols:
+            # Score columns by match quality - prefer longer/more specific matches
+            best_match = None
+            best_score = 0
+            
+            for col in categorical_cols + numeric_cols:
                 col_lower = col.lower()
                 # Skip ID columns
                 if 'id' in col_lower:
                     continue
-                    
-                col_words = col_lower.split('_')
-                # Check if any part of column name is in question
-                if col_lower in question_lower or any(word in question_lower for word in col_words if len(word) > 3):
-                    target_col = col
-                    break
-            
-            # If categorical not found, check numeric columns (for rating, price, etc.)
-            if not target_col:
-                for col in numeric_cols:
-                    col_lower = col.lower()
-                    col_words = col_lower.split('_')
-                    if col_lower in question_lower or any(word in question_lower for word in col_words if len(word) > 3):
-                        # For numeric, show distribution stats
-                        response_text = f"**{col} Statistics:**\n\n"
-                        response_text += f"• Average: {df[col].mean():.2f}\n"
-                        response_text += f"• Median: {df[col].median():.2f}\n"
-                        response_text += f"• Min: {df[col].min():.2f}\n"
-                        response_text += f"• Max: {df[col].max():.2f}\n"
-                        response_text += f"• Std Dev: {df[col].std():.2f}\n"
-                        
-                        # Show distribution
-                        response_text += f"\n**Distribution:**\n"
-                        value_counts = df[col].value_counts().head(10)
-                        for value, count in value_counts.items():
-                            percentage = (count / len(df)) * 100
-                            response_text += f"• {value}: {count:,} ({percentage:.1f}%)\n"
-                        
-                        return ChatResponse(response=response_text, context_used=True)
-            
-            if target_col:
-                value_counts = df[target_col].value_counts()
-                response_text = f"**{target_col} Breakdown:**\n\n"
-                for idx, (value, count) in enumerate(value_counts.items(), 1):
-                    percentage = (count / len(df)) * 100
-                    response_text += f"{idx}. {value}: {count:,} ({percentage:.1f}%)\n"
                 
-                total = value_counts.sum()
-                response_text += f"\n**Total**: {total:,} records analyzed"
-                return ChatResponse(response=response_text, context_used=True)
+                score = 0
+                col_words = col_lower.split('_')
+                
+                # Full column name match (highest priority)
+                if col_lower in question_lower or col_lower.replace('_', ' ') in question_lower:
+                    score = len(col_lower) * 10
+                else:
+                    # Partial word matches
+                    for word in col_words:
+                        if len(word) > 3 and word in question_lower:
+                            score += len(word)
+                
+                if score > best_score:
+                    best_score = score
+                    best_match = col
+            
+            if best_match:
+                # Check if numeric or categorical
+                if best_match in [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']:
+                    # Numeric column - show statistics
+                    response_text = f"**{best_match} Statistics:**\n\n"
+                    response_text += f"• Average: {df[best_match].mean():.2f}\n"
+                    response_text += f"• Median: {df[best_match].median():.2f}\n"
+                    response_text += f"• Min: {df[best_match].min():.2f}\n"
+                    response_text += f"• Max: {df[best_match].max():.2f}\n"
+                    response_text += f"• Std Dev: {df[best_match].std():.2f}\n"
+                    
+                    # Show distribution
+                    response_text += f"\n**Value Distribution:**\n"
+                    value_counts = df[best_match].value_counts().head(10)
+                    for value, count in value_counts.items():
+                        percentage = (count / len(df)) * 100
+                        response_text += f"• {value}: {count:,} ({percentage:.1f}%)\n"
+                    
+                    return ChatResponse(response=response_text, context_used=True)
+                else:
+                    # Categorical column - show breakdown
+                    value_counts = df[best_match].value_counts()
+                    response_text = f"**{best_match} Breakdown:**\n\n"
+                    for idx, (value, count) in enumerate(value_counts.items(), 1):
+                        percentage = (count / len(df)) * 100
+                        response_text += f"{idx}. {value}: {count:,} ({percentage:.1f}%)\n"
+                    
+                    total = value_counts.sum()
+                    response_text += f"\n**Total**: {total:,} records analyzed"
+                    return ChatResponse(response=response_text, context_used=True)
         
         # Check for summary/overview questions
         if any(word in question_lower for word in ['summary', 'overview', 'summarize', 'summarise']):
