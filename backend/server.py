@@ -417,6 +417,49 @@ async def chat_with_data(request: ChatRequest):
         # For simple statistical questions, answer directly without AI
         question_lower = request.message.lower()
         
+        # Check for business insights/analysis queries
+        if any(word in question_lower for word in ['insights', 'analysis', 'analyze', 'business', 'trends', 'patterns']):
+            numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+            categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            
+            response_text = f"**Business Insights for {dataset['name']}**\n\n"
+            
+            # Key metrics
+            response_text += "**📊 Key Metrics:**\n"
+            if numeric_cols:
+                for col in numeric_cols[:3]:
+                    if col in df.columns:
+                        avg = df[col].mean()
+                        response_text += f"• {col}: Average = {avg:,.2f}\n"
+            
+            # Customer/Category distribution
+            response_text += "\n**👥 Distribution Analysis:**\n"
+            for col in categorical_cols[:3]:
+                if col in df.columns and 'id' not in col.lower():
+                    top_3 = df[col].value_counts().head(3)
+                    response_text += f"• {col}:\n"
+                    for val, count in top_3.items():
+                        pct = (count/len(df))*100
+                        response_text += f"  - {val}: {count:,} ({pct:.1f}%)\n"
+            
+            # Correlation insights (if numeric columns exist)
+            if len(numeric_cols) >= 2:
+                response_text += "\n**🔗 Key Correlations:**\n"
+                corr_col1 = numeric_cols[0]
+                corr_col2 = numeric_cols[1] if len(numeric_cols) > 1 else numeric_cols[0]
+                correlation = df[[corr_col1, corr_col2]].corr().iloc[0, 1]
+                response_text += f"• {corr_col1} & {corr_col2}: {correlation:.2f} correlation\n"
+            
+            # Recommendations
+            response_text += "\n**💡 Recommendations:**\n"
+            response_text += f"• Dataset has {len(df):,} records - sufficient for analysis\n"
+            response_text += "• Ask specific questions like:\n"
+            response_text += "  - 'What are the top performers?'\n"
+            response_text += "  - 'Show me trends over time'\n"
+            response_text += "  - 'Which categories generate most revenue?'\n"
+            
+            return ChatResponse(response=response_text, context_used=True)
+        
         # Check for distribution/breakdown/split queries
         if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell', 'about']):
             # Look for column name in the question
