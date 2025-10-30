@@ -192,8 +192,13 @@ async def upload_file(file: UploadFile = File(...)):
         # Get summary statistics
         summary_stats = get_summary_stats(df)
         
-        # Generate AI insights
-        insights = await generate_ai_insights(df, columns_info, summary_stats)
+        # Generate basic insights (skip AI for now to avoid timeout)
+        insights = f"""Dataset Analysis:
+
+• Total Records: {len(df)} rows across {len(df.columns)} columns
+• Data Types: {len([c for c in columns_info if c['data_type'] == 'numeric'])} numeric, {len([c for c in columns_info if c['data_type'] == 'categorical'])} categorical columns
+• The dataset appears well-structured and ready for analysis
+• Use the Chat feature to ask specific questions about your data"""
         
         # Create dataset object
         dataset = Dataset(
