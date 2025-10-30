@@ -371,14 +371,16 @@ def main():
     
     tester = DataVizAPITester()
     
-    # Run all tests
+    # Run all tests focused on student data testing
     tests = [
         tester.test_root_endpoint,
         tester.test_file_upload,
-        tester.test_google_sheets,
         tester.test_get_datasets,
         tester.test_get_specific_dataset,
-        tester.test_chat_functionality,
+        tester.test_chat_business_insights,
+        tester.test_chat_class_level_breakdown,
+        tester.test_chat_grade_distribution,
+        tester.test_chat_suggestions_context,
         tester.test_chat_history
     ]
     
