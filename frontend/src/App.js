@@ -396,7 +396,7 @@ function App() {
             <Card className="dashboard-card" data-testid="bar-chart-card">
               <CardHeader>
                 <CardTitle>{chartData.bestCatCol} Distribution</CardTitle>
-                <CardDescription>Count of items per {chartData.bestCatCol.toLowerCase()}</CardDescription>
+                <CardDescription>Frequency distribution of {chartData.bestCatCol.toLowerCase()} values</CardDescription>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={300}>
