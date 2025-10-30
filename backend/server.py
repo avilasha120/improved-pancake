@@ -702,7 +702,7 @@ async def chat_with_data(request: ChatRequest):
             return ChatResponse(response=response_text, context_used=True)
         
         # Check for distribution/breakdown/split queries
-        if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell', 'about']):
+        if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell', 'about', 'chart', 'graph', 'plot', 'visualize']):
             # Look for column name in the question
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
