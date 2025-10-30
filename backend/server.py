@@ -445,15 +445,31 @@ async def chat_with_data(request: ChatRequest):
             
             return ChatResponse(response=response_text, context_used=True)
         
-        # Check for top/best/popular queries
-        if any(word in question_lower for word in ['top', 'best', 'highest', 'max', 'maximum', 'popular', 'most']):
+        # Check for top/best/popular/common queries
+        if any(word in question_lower for word in ['top', 'best', 'highest', 'max', 'maximum', 'popular', 'most', 'common']):
             # Find numeric columns and categorical columns
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             
-            # Check if asking about categories specifically
-            if 'categor' in question_lower and categorical_cols:
-                # Find product_category or similar column
+            # Check if asking about specific column
+            target_col = None
+            for col in categorical_cols:
+                col_lower = col.lower()
+                if any(keyword in question_lower for keyword in [col_lower, col_lower.replace('_', ' ')]):
+                    target_col = col
+                    break
+            
+            # If specific column found, return its distribution
+            if target_col:
+                value_counts = df[target_col].value_counts().head(10)
+                response_text = f"**Most Common {target_col}:**\n\n"
+                for idx, (value, count) in enumerate(value_counts.items(), 1):
+                    percentage = (count / len(df)) * 100
+                    response_text += f"{idx}. {value}: {count:,} occurrences ({percentage:.1f}%)\n"
+                return ChatResponse(response=response_text, context_used=True)
+            
+            # Check if asking about categories/products specifically
+            if 'categor' in question_lower or 'product' in question_lower:
                 cat_col = None
                 for col in categorical_cols:
                     if 'categor' in col.lower() or 'product' in col.lower():
