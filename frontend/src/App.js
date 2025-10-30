@@ -354,10 +354,10 @@ function App() {
           )}
 
           {/* Pie Chart */}
-          {chartData.pieData.length > 0 && chartData.categoricalCols.length > 0 && (
+          {chartData.pieData.length > 0 && (
             <Card className="dashboard-card" data-testid="pie-chart-card">
               <CardHeader>
-                <CardTitle>{chartData.categoricalCols[0]?.name || 'Category'} Distribution</CardTitle>
+                <CardTitle>{chartData.bestCatCol} Distribution</CardTitle>
                 <CardDescription>Proportion breakdown</CardDescription>
               </CardHeader>
               <CardContent>
@@ -368,6 +368,7 @@ function App() {
                       cx="50%"
                       cy="50%"
                       labelLine={false}
+                      label={(entry) => `${entry.name} (${entry.value})`}
                       outerRadius={80}
                       fill="#8884d8"
                       dataKey="value"
