@@ -93,12 +93,12 @@ Samantha King,B,Senior,3.3,Psychology,Female"""
         return success
 
     def test_file_upload(self):
-        """Test file upload functionality"""
-        csv_file = self.create_sample_csv()
-        files = {'file': ('test_data.csv', csv_file, 'text/csv')}
+        """Test file upload with student data"""
+        csv_file = self.create_student_csv()
+        files = {'file': ('student_test_data.csv', csv_file, 'text/csv')}
         
         success, response = self.run_test(
-            "File Upload",
+            "Student Data Upload",
             "POST",
             "upload",
             200,
@@ -108,6 +108,33 @@ Samantha King,B,Senior,3.3,Psychology,Female"""
         if success and 'id' in response:
             self.dataset_id = response['id']
             print(f"   Dataset ID stored: {self.dataset_id}")
+            
+            # Verify student-specific columns are detected
+            columns = response.get('columns_info', [])
+            student_columns = ['Student_Name', 'Grade', 'Class_Level', 'GPA', 'Department', 'Gender']
+            detected_columns = [col['name'] for col in columns]
+            
+            print(f"   Detected columns: {detected_columns}")
+            
+            missing_columns = [col for col in student_columns if col not in detected_columns]
+            if missing_columns:
+                print(f"   ⚠️  Missing expected student columns: {missing_columns}")
+            else:
+                print(f"   ✅ All student columns detected correctly")
+            
+            # Check if insights mention academic terms vs business terms
+            insights = response.get('insights', '')
+            academic_terms = ['grade', 'gpa', 'student', 'class', 'department', 'academic']
+            business_terms = ['revenue', 'sales', 'product', 'customer', 'payment', 'order']
+            
+            academic_found = sum(1 for term in academic_terms if term.lower() in insights.lower())
+            business_found = sum(1 for term in business_terms if term.lower() in insights.lower())
+            
+            print(f"   Academic terms in insights: {academic_found}")
+            print(f"   Business terms in insights: {business_found}")
+            
+            if business_found > 0:
+                print(f"   ⚠️  WARNING: Business terms found in student data insights!")
             
             # Verify response structure
             required_fields = ['id', 'name', 'file_type', 'columns_info', 'row_count', 'insights']
