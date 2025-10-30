@@ -451,12 +451,34 @@ async def chat_with_data(request: ChatRequest):
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             
-            # Check if asking about specific column
+            # Keyword mapping for similar concepts
+            COLUMN_SYNONYMS = {
+                'country': ['city', 'location', 'region', 'country'],
+                'city': ['city', 'location', 'country'],
+                'location': ['city', 'location', 'region', 'country'],
+                'product': ['product', 'item', 'category'],
+                'payment': ['payment', 'pay'],
+                'device': ['device', 'platform'],
+                'method': ['method', 'type'],
+                'gender': ['gender', 'sex']
+            }
+            
+            # Check if asking about specific column (with synonyms)
             target_col = None
             for col in categorical_cols:
                 col_lower = col.lower()
+                # Direct match
                 if any(keyword in question_lower for keyword in [col_lower, col_lower.replace('_', ' ')]):
                     target_col = col
+                    break
+                # Synonym match
+                for question_word in question_lower.split():
+                    if question_word in COLUMN_SYNONYMS:
+                        synonyms = COLUMN_SYNONYMS[question_word]
+                        if any(syn in col_lower for syn in synonyms):
+                            target_col = col
+                            break
+                if target_col:
                     break
             
             # If specific column found, return its distribution
@@ -466,6 +488,11 @@ async def chat_with_data(request: ChatRequest):
                 for idx, (value, count) in enumerate(value_counts.items(), 1):
                     percentage = (count / len(df)) * 100
                     response_text += f"{idx}. {value}: {count:,} occurrences ({percentage:.1f}%)\n"
+                
+                # Add helpful note if user asked for "country" but got "city"
+                if 'country' in question_lower and 'city' in target_col.lower():
+                    response_text += f"\n💡 Note: Showing city data as the dataset contains {target_col} rather than country information."
+                
                 return ChatResponse(response=response_text, context_used=True)
             
             # Check if asking about categories/products specifically
