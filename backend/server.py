@@ -112,6 +112,87 @@ def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
     
     return columns_info
 
+def generate_chart_for_query(df: pd.DataFrame, columns_info: List[Dict], query: str) -> Optional[ChartData]:
+    """Generate chart data based on user query"""
+    query_lower = query.lower()
+    categorical_cols = [c['name'] for c in columns_info if c['data_type'] == 'categorical']
+    numeric_cols = [c['name'] for c in columns_info if c['data_type'] == 'numeric']
+    
+    # Filter out ID columns
+    clean_categorical = [col for col in categorical_cols if 'id' not in col.lower() and 'order' not in col.lower()]
+    clean_numeric = [col for col in numeric_cols if 'id' not in col.lower()]
+    
+    # Check for visualization keywords
+    viz_keywords = ['show', 'chart', 'graph', 'plot', 'visualize', 'breakdown', 'distribution', 'split']
+    if not any(keyword in query_lower for keyword in viz_keywords):
+        return None
+    
+    # Find column mentioned in query
+    target_col = None
+    for col in clean_categorical + clean_numeric:
+        if col.lower() in query_lower or col.lower().replace('_', ' ') in query_lower:
+            target_col = col
+            break
+    
+    # If no specific column, use the first relevant one
+    if not target_col and clean_categorical:
+        target_col = clean_categorical[0]
+    
+    if not target_col:
+        return None
+    
+    try:
+        if target_col in clean_categorical:
+            # Generate bar chart for categorical data
+            value_counts = df[target_col].value_counts().head(10)
+            chart_data = [{"name": str(k), "value": int(v)} for k, v in value_counts.items()]
+            
+            return ChartData(
+                chart_type="bar",
+                title=f"{target_col} Distribution",
+                data=chart_data,
+                x_axis=target_col,
+                y_axis="Count"
+            )
+        
+        elif target_col in clean_numeric:
+            # Generate histogram for numeric data
+            values = df[target_col].dropna()
+            if len(values) == 0:
+                return None
+                
+            # Create bins
+            min_val, max_val = values.min(), values.max()
+            if min_val == max_val:
+                return None
+                
+            bins = 10
+            bin_size = (max_val - min_val) / bins
+            hist_data = []
+            
+            for i in range(bins):
+                bin_start = min_val + i * bin_size
+                bin_end = min_val + (i + 1) * bin_size
+                count = len(values[(values >= bin_start) & (values < bin_end)])
+                hist_data.append({
+                    "name": f"{bin_start:.1f}-{bin_end:.1f}",
+                    "value": count
+                })
+            
+            return ChartData(
+                chart_type="histogram",
+                title=f"{target_col} Distribution",
+                data=hist_data,
+                x_axis="Range",
+                y_axis="Frequency"
+            )
+    
+    except Exception as e:
+        logging.error(f"Error generating chart: {e}")
+        return None
+    
+    return None
+
 def determine_dataset_context(categorical_cols: List[str], numeric_cols: List[str]) -> Dict[str, Any]:
     """Determine the domain and context of the dataset for smarter analysis"""
     all_cols = [col.lower() for col in categorical_cols + numeric_cols]
