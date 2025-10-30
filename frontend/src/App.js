@@ -17,6 +17,37 @@ const API = `${BACKEND_URL}/api`;
 
 const COLORS = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a'];
 
+const generateDynamicSuggestions = (columnsInfo) => {
+  if (!columnsInfo) return [];
+  
+  const categoricalCols = columnsInfo.filter(col => col.data_type === 'categorical' && 
+    !col.name.toLowerCase().includes('id') && !col.name.toLowerCase().includes('order'));
+  const numericCols = columnsInfo.filter(col => col.data_type === 'numeric' && 
+    !col.name.toLowerCase().includes('id'));
+  
+  const suggestions = [];
+  
+  if (categoricalCols.length > 0) {
+    const primaryCat = categoricalCols[0].name;
+    suggestions.push(`• 'What is the most common ${primaryCat.toLowerCase()}?'`);
+    suggestions.push(`• 'Show me ${primaryCat.toLowerCase()} breakdown'`);
+  }
+  
+  if (numericCols.length > 0) {
+    const primaryNum = numericCols[0].name;
+    suggestions.push(`• 'What are the ${primaryNum.toLowerCase()} statistics?'`);
+  }
+  
+  if (categoricalCols.length > 1) {
+    suggestions.push(`• 'Compare ${categoricalCols[0].name.toLowerCase()} by ${categoricalCols[1].name.toLowerCase()}'`);
+  }
+  
+  suggestions.push("• 'Summarize the key trends'");
+  suggestions.push("• 'What insights can you find?'");
+  
+  return suggestions.slice(0, 4);
+};
+
 function App() {
   const [activeTab, setActiveTab] = useState('excel-upload');
   const [uploading, setUploading] = useState(false);
