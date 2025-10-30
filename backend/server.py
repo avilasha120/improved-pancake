@@ -417,6 +417,32 @@ async def chat_with_data(request: ChatRequest):
         # For simple statistical questions, answer directly without AI
         question_lower = request.message.lower()
         
+        # Check for distribution/breakdown/split queries
+        if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell']):
+            # Look for column name in the question
+            categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            
+            # Find column mentioned in question
+            target_col = None
+            for col in categorical_cols:
+                col_lower = col.lower()
+                col_words = col_lower.split('_')
+                # Check if any part of column name is in question
+                if col_lower in question_lower or any(word in question_lower for word in col_words if len(word) > 3):
+                    target_col = col
+                    break
+            
+            if target_col:
+                value_counts = df[target_col].value_counts()
+                response_text = f"**{target_col} Breakdown:**\n\n"
+                for idx, (value, count) in enumerate(value_counts.items(), 1):
+                    percentage = (count / len(df)) * 100
+                    response_text += f"{idx}. {value}: {count:,} ({percentage:.1f}%)\n"
+                
+                total = value_counts.sum()
+                response_text += f"\n**Total**: {total:,} records analyzed"
+                return ChatResponse(response=response_text, context_used=True)
+        
         # Check for summary/overview questions
         if any(word in question_lower for word in ['summary', 'overview', 'summarize', 'summarise']):
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
