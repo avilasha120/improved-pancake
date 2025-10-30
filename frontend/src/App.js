@@ -493,6 +493,39 @@ function App() {
               >
                 <div className={`chat-bubble ${msg.role}`}>
                   <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                  {msg.chart_data && (
+                    <div className="mt-4 p-4 bg-white rounded-lg border">
+                      <h4 className="text-sm font-medium mb-3">{msg.chart_data.title}</h4>
+                      <ResponsiveContainer width="100%" height={200}>
+                        {msg.chart_data.chart_type === 'bar' || msg.chart_data.chart_type === 'histogram' ? (
+                          <BarChart data={msg.chart_data.data}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis dataKey="name" angle={-45} textAnchor="end" height={60} />
+                            <YAxis />
+                            <Tooltip />
+                            <Bar dataKey="value" fill="#667eea" />
+                          </BarChart>
+                        ) : msg.chart_data.chart_type === 'pie' ? (
+                          <PieChart>
+                            <Pie
+                              data={msg.chart_data.data}
+                              cx="50%"
+                              cy="50%"
+                              outerRadius={60}
+                              fill="#8884d8"
+                              dataKey="value"
+                              label={(entry) => `${entry.name} (${entry.value})`}
+                            >
+                              {msg.chart_data.data.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                              ))}
+                            </Pie>
+                            <Tooltip />
+                          </PieChart>
+                        ) : null}
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
               </div>
             ))
