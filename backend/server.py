@@ -746,7 +746,7 @@ async def chat_with_data(request: ChatRequest):
                     response_text += f"• Std Dev: {df[best_match].std():.2f}\n"
                     
                     # Show distribution
-                    response_text += f"\n**Value Distribution:**\n"
+                    response_text += "\n**Value Distribution:**\n"
                     value_counts = df[best_match].value_counts().head(10)
                     for value, count in value_counts.items():
                         percentage = (count / len(df)) * 100
@@ -788,7 +788,7 @@ async def chat_with_data(request: ChatRequest):
                     if col in df.columns:
                         response_text += f"\n  • {col}: Avg={df[col].mean():.2f}, Min={df[col].min():.2f}, Max={df[col].max():.2f}"
             
-            response_text += f"\n\n📂 **Categories**:"
+            response_text += "\n\n📂 **Categories**:"
             if categorical_cols:
                 for col in categorical_cols[:4]:
                     if col in df.columns and 'id' not in col.lower():
