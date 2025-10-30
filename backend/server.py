@@ -105,20 +105,21 @@ def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
     return columns_info
 
 def get_summary_stats(df: pd.DataFrame) -> Dict[str, Any]:
-    """Generate summary statistics for the dataset"""
+    """Generate comprehensive summary statistics for the dataset"""
     stats = {}
     
-    # Numeric columns
+    # Numeric columns - full stats
     numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
     if numeric_cols:
         stats['numeric_summary'] = df[numeric_cols].describe().to_dict()
     
-    # Categorical columns
+    # Categorical columns - use FULL dataset for accurate counts
     categorical_cols = df.select_dtypes(include=['object']).columns.tolist()
     if categorical_cols:
         stats['categorical_summary'] = {}
-        for col in categorical_cols[:5]:  # Limit to first 5 categorical columns
-            value_counts = df[col].value_counts().head(10).to_dict()
+        for col in categorical_cols:
+            # Get value counts from FULL dataset
+            value_counts = df[col].value_counts().to_dict()
             stats['categorical_summary'][col] = value_counts
     
     return stats
