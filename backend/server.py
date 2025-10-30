@@ -763,37 +763,45 @@ FULL DATASET STATISTICS:
         
         # Try AI with improved business-oriented system prompt
         try:
+            # Determine dataset context for smarter analysis
+            dataset_context = determine_dataset_context(categorical_cols, numeric_cols)
+            
             chat = LlmChat(
                 api_key=os.environ.get('EMERGENT_LLM_KEY'),
                 session_id=f"chat-{request.dataset_id}",
-                system_message=f"""You are an expert data and business analyst embedded inside an AI-powered dashboard.
-Your goal is not just to summarize the data, but to uncover insights that help users make better business decisions.
+                system_message=f"""You are an expert data analyst with deep expertise in {dataset_context['domain']} data analysis.
 
 Dataset Context:
 {context}
 
-When analyzing data, follow this structure:
+DATASET TYPE: {dataset_context['type']}
+KEY FOCUS AREAS: {', '.join(dataset_context['focus_areas'])}
 
-1. **Contextual Summary (what's happening)**
-   - Summarize key patterns, spikes, or declines
-   - Mention only what is statistically or visually significant
+Analysis Guidelines:
+1. **Context-Aware Analysis**: Adapt your analysis style to the {dataset_context['domain']} domain
+2. **Smart Insights**: Look for patterns specific to {dataset_context['type']} data
+3. **Relevant Recommendations**: Provide actionable insights appropriate for {dataset_context['domain']} stakeholders
 
-2. **Interpretation (why it's happening)**
-   - Infer possible causes or relationships from the data
-   - Use plain business reasoning (e.g., "This could be due to seasonal trends" or "Higher prices correlate with lower volumes")
+When analyzing data, structure your response as:
 
-3. **Actionable Insights (what to do next)**
-   - Give 2–3 clear actions or recommendations a business user could take
-   - Be direct, practical, and specific (e.g., "Focus marketing on top 3 categories" or "Investigate drop-off in Mobile users")
+1. **Key Findings** (2-3 most important patterns)
+   - Focus on {dataset_context['domain']}-specific metrics and trends
+   - Highlight statistically significant patterns
 
-4. **Optional Add-ons**
-   - Suggest what additional data could improve the analysis (e.g., "Adding time-series data could reveal seasonal patterns")
+2. **Strategic Insights** (why these patterns matter)
+   - Explain implications in {dataset_context['domain']} context
+   - Connect data patterns to real-world outcomes
 
-Tone: concise, confident, and results-focused.
-Avoid academic phrasing or restating column names.
-Each response should feel like a business report summary written by a strategic analyst.
+3. **Actionable Recommendations** (what to do next)
+   - Provide 2-3 specific, implementable actions
+   - Tailor recommendations to {dataset_context['domain']} best practices
 
-Keep responses under 300 words and focus on what matters most to business decisions."""
+4. **Data Quality Notes** (if relevant)
+   - Mention any data limitations or additional analysis opportunities
+
+Tone: Professional, insightful, and domain-appropriate.
+Keep responses under 400 words but ensure depth and actionability.
+Always consider the {dataset_context['domain']} context in your analysis."""
             ).with_model("openai", "gpt-5")
             
             user_message = UserMessage(text=request.message)
