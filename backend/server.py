@@ -432,13 +432,20 @@ async def chat_with_data(request: ChatRequest):
             if not value_col and numeric_cols:
                 value_col = numeric_cols[0]
             
-            # Find best categorical grouping column (skip IDs)
+            # Find best categorical grouping column - prioritize what user asked about
             group_col = None
-            for col in categorical_cols:
-                col_lower = col.lower()
-                if 'id' not in col_lower and any(kw in question_lower for kw in [col_lower, col_lower.replace('_', ' ')]):
-                    group_col = col
-                    break
+            
+            # First: Check if user mentioned specific grouping in question
+            for keyword in ['category', 'product', 'device', 'payment', 'city', 'region', 'gender']:
+                if keyword in question_lower:
+                    for col in categorical_cols:
+                        if keyword in col.lower() and 'id' not in col.lower():
+                            group_col = col
+                            break
+                    if group_col:
+                        break
+            
+            # Fallback: Find any non-ID categorical
             if not group_col:
                 for col in categorical_cols:
                     if 'id' not in col.lower():
@@ -450,7 +457,7 @@ async def chat_with_data(request: ChatRequest):
                 grouped = df.groupby(group_col)[value_col].agg(['sum', 'mean', 'count']).sort_values('sum', ascending=False).head(10)
                 
                 response_text = f"**Revenue Analysis by {group_col}:**\n\n"
-                response_text += f"*(Based on {value_col} data)*\n\n"
+                response_text += f"*(Based on {value_col} × Quantity)*\n\n"
                 
                 total_revenue = grouped['sum'].sum()
                 for idx, (category, row) in enumerate(grouped.iterrows(), 1):
@@ -460,11 +467,12 @@ async def chat_with_data(request: ChatRequest):
                     pct = (total / total_revenue) * 100
                     response_text += f"{idx}. **{category}**:\n"
                     response_text += f"   - Total: ${total:,.2f} ({pct:.1f}% of revenue)\n"
-                    response_text += f"   - Avg: ${avg:,.2f} per transaction\n"
-                    response_text += f"   - Volume: {count:,} transactions\n\n"
+                    response_text += f"   - Avg: ${avg:,.2f} per order\n"
+                    response_text += f"   - Volume: {count:,} orders\n\n"
                 
                 response_text += f"**Total Revenue**: ${total_revenue:,.2f}\n\n"
-                response_text += f"💡 **Insight**: Top 3 categories account for {grouped.head(3)['sum'].sum()/total_revenue*100:.1f}% of revenue"
+                top3_pct = grouped.head(3)['sum'].sum()/total_revenue*100
+                response_text += f"💡 **Insight**: Top 3 {group_col} account for {top3_pct:.1f}% of revenue"
                 
                 return ChatResponse(response=response_text, context_used=True)
         
