@@ -306,17 +306,17 @@ function App() {
       {chartData && (
         <div className="grid md:grid-cols-2 gap-6">
           {/* Bar Chart */}
-          {chartData.barData.length > 0 && chartData.categoricalCols.length > 0 && (
+          {chartData.barData.length > 0 && (
             <Card className="dashboard-card" data-testid="bar-chart-card">
               <CardHeader>
-                <CardTitle>{chartData.categoricalCols[0]?.name || 'Category'} Distribution</CardTitle>
-                <CardDescription>Count of items per category</CardDescription>
+                <CardTitle>{chartData.bestCatCol} Distribution</CardTitle>
+                <CardDescription>Count of items per {chartData.bestCatCol.toLowerCase()}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={300}>
                   <BarChart data={chartData.barData}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="name" />
+                    <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} />
                     <YAxis label={{ value: 'Count', angle: -90, position: 'insideLeft' }} />
                     <Tooltip />
                     <Bar dataKey="value" fill="#667eea" name="Count" />
