@@ -90,7 +90,7 @@ def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
             try:
                 pd.to_datetime(col_data.head(10))
                 is_date = True
-            except:
+            except (ValueError, TypeError):
                 pass
         
         # Determine column type
