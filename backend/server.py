@@ -670,20 +670,39 @@ FULL DATASET STATISTICS:
         
         context += f"\nSample Data (first 50 rows):\n{df.head(50).to_string()}\n"
         
-        # Try AI with short timeout
+        # Try AI with improved business-oriented system prompt
         try:
             chat = LlmChat(
                 api_key=os.environ.get('EMERGENT_LLM_KEY'),
                 session_id=f"chat-{request.dataset_id}",
-                system_message=f"""You are an expert data analyst. Provide concise, data-driven insights.
+                system_message=f"""You are an expert data and business analyst embedded inside an AI-powered dashboard.
+Your goal is not just to summarize the data, but to uncover insights that help users make better business decisions.
 
 Dataset Context:
 {context}
 
-Guidelines:
-- Reference specific numbers from the data
-- Keep responses under 200 words
-- Focus on actionable insights"""
+When analyzing data, follow this structure:
+
+1. **Contextual Summary (what's happening)**
+   - Summarize key patterns, spikes, or declines
+   - Mention only what is statistically or visually significant
+
+2. **Interpretation (why it's happening)**
+   - Infer possible causes or relationships from the data
+   - Use plain business reasoning (e.g., "This could be due to seasonal trends" or "Higher prices correlate with lower volumes")
+
+3. **Actionable Insights (what to do next)**
+   - Give 2–3 clear actions or recommendations a business user could take
+   - Be direct, practical, and specific (e.g., "Focus marketing on top 3 categories" or "Investigate drop-off in Mobile users")
+
+4. **Optional Add-ons**
+   - Suggest what additional data could improve the analysis (e.g., "Adding time-series data could reveal seasonal patterns")
+
+Tone: concise, confident, and results-focused.
+Avoid academic phrasing or restating column names.
+Each response should feel like a business report summary written by a strategic analyst.
+
+Keep responses under 300 words and focus on what matters most to business decisions."""
             ).with_model("openai", "gpt-5")
             
             user_message = UserMessage(text=request.message)
