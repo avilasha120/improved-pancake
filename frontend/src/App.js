@@ -259,8 +259,15 @@ function App() {
     // Chart 3: Numeric distribution (histogram-style)
     const histogramData = [];
     if (numericCols.length > 0 && data_preview.length > 0) {
-      // Find most relevant numeric column
-      const NUMERIC_PRIORITY = ['price', 'amount', 'revenue', 'sales', 'total', 'rating', 'quantity'];
+      // Find most relevant numeric column for any dataset type
+      const NUMERIC_PRIORITY = [
+        // Academic
+        'score', 'grade', 'gpa', 'points', 'marks',
+        // Business
+        'price', 'amount', 'revenue', 'sales', 'total', 'quantity',
+        // General
+        'rating', 'value', 'count', 'number', 'age', 'duration'
+      ];
       let numCol = numericCols.find(col => 
         NUMERIC_PRIORITY.some(kw => col.name.toLowerCase().includes(kw))
       );
