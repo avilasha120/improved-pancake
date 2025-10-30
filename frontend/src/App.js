@@ -152,30 +152,41 @@ function App() {
     
     const EXCLUDE_KEYWORDS = ['id', 'order', 'customer', 'code', 'sku', 'transaction'];
 
-    // Find best categorical column for bar/pie charts
-    const findBestCategoricalColumn = () => {
-      // First priority: Look for business-relevant columns
+    // Find multiple relevant categorical columns for charts
+    const findBusinessCategoricalColumns = () => {
+      const results = [];
+      
+      // First: find priority business columns
       for (const keyword of BUSINESS_PRIORITY_KEYWORDS) {
         const match = categoricalCols.find(col => 
           col.name.toLowerCase().includes(keyword) && 
           !EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl))
         );
-        if (match) return match;
+        if (match && !results.includes(match)) {
+          results.push(match);
+          if (results.length >= 3) break;
+        }
       }
       
-      // Fallback: Find any non-ID column
-      const fallback = categoricalCols.find(col => 
-        !EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl))
-      );
-      return fallback || categoricalCols[0];
+      // If we need more, add any non-ID columns
+      if (results.length < 3) {
+        for (const col of categoricalCols) {
+          if (!EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl)) && !results.includes(col)) {
+            results.push(col);
+            if (results.length >= 3) break;
+          }
+        }
+      }
+      
+      return results;
     };
 
-    // Bar chart - Use categorical summary from backend (full dataset)
-    const barData = [];
-    const bestCatCol = findBestCategoricalColumn();
+    const businessCols = findBusinessCategoricalColumns();
     
-    if (bestCatCol && summary_stats?.categorical_summary) {
-      const catName = bestCatCol.name;
+    // Chart 1: Primary categorical distribution (use full dataset stats)
+    const barData = [];
+    if (businessCols[0] && summary_stats?.categorical_summary) {
+      const catName = businessCols[0].name;
       const catSummary = summary_stats.categorical_summary[catName];
       
       if (catSummary) {
@@ -189,38 +200,67 @@ function App() {
       }
     }
 
-    // Line chart - numeric trend from full preview
-    const lineData = [];
+    // Chart 2: Secondary categorical distribution
+    const pieData = [];
+    if (businessCols[1] && summary_stats?.categorical_summary) {
+      const catName = businessCols[1].name;
+      const catSummary = summary_stats.categorical_summary[catName];
+      
+      if (catSummary) {
+        const sorted = Object.entries(catSummary)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 6);
+        
+        sorted.forEach(([key, value]) => {
+          pieData.push({ name: String(key), value: value });
+        });
+      }
+    }
+
+    // Chart 3: Numeric distribution (histogram-style)
+    const histogramData = [];
     if (numericCols.length > 0 && data_preview.length > 0) {
-      // Find most relevant numeric column (price, amount, revenue, sales, etc.)
-      const NUMERIC_PRIORITY = ['price', 'amount', 'revenue', 'sales', 'total', 'value', 'rating'];
+      // Find most relevant numeric column
+      const NUMERIC_PRIORITY = ['price', 'amount', 'revenue', 'sales', 'total', 'rating', 'quantity'];
       let numCol = numericCols.find(col => 
         NUMERIC_PRIORITY.some(kw => col.name.toLowerCase().includes(kw))
       );
       
       if (!numCol) numCol = numericCols[0];
       
-      data_preview.slice(0, Math.min(30, data_preview.length)).forEach((row, idx) => {
-        const value = parseFloat(row[numCol.name]);
-        if (!isNaN(value)) {
-          lineData.push({ 
-            index: idx + 1, 
-            [numCol.name]: value
-          });
-        }
+      // Create bins for histogram
+      const values = data_preview.map(row => parseFloat(row[numCol.name])).filter(v => !isNaN(v));
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const binCount = 10;
+      const binSize = (max - min) / binCount;
+      
+      const bins = Array(binCount).fill(0);
+      values.forEach(val => {
+        const binIndex = Math.min(Math.floor((val - min) / binSize), binCount - 1);
+        bins[binIndex]++;
+      });
+      
+      bins.forEach((count, idx) => {
+        const binStart = (min + idx * binSize).toFixed(0);
+        const binEnd = (min + (idx + 1) * binSize).toFixed(0);
+        histogramData.push({
+          range: `${binStart}-${binEnd}`,
+          count: count,
+          numericCol: numCol.name
+        });
       });
     }
 
-    // Pie chart - same as bar chart but limited to 6 items
-    const pieData = barData.slice(0, 6);
-
     return { 
       barData, 
-      lineData, 
       pieData, 
+      histogramData,
       numericCols, 
       categoricalCols,
-      bestCatCol: bestCatCol?.name || 'Category'
+      bestCatCol: businessCols[0]?.name || 'Category',
+      secondCatCol: businessCols[1]?.name || 'Category',
+      businessCols
     };
   };
 
