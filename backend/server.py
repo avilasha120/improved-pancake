@@ -417,6 +417,57 @@ async def chat_with_data(request: ChatRequest):
         # For simple statistical questions, answer directly without AI
         question_lower = request.message.lower()
         
+        # Check for revenue/sales/value queries that need aggregation
+        if any(word in question_lower for word in ['revenue', 'sales', 'value', 'generate', 'earn', 'profit']):
+            numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+            categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            
+            # Find best numeric column (revenue, price, sales, etc.)
+            value_col = None
+            for col in numeric_cols:
+                col_lower = col.lower()
+                if any(kw in col_lower for kw in ['revenue', 'sales', 'price', 'value', 'amount', 'total']):
+                    value_col = col
+                    break
+            if not value_col and numeric_cols:
+                value_col = numeric_cols[0]
+            
+            # Find best categorical grouping column (skip IDs)
+            group_col = None
+            for col in categorical_cols:
+                col_lower = col.lower()
+                if 'id' not in col_lower and any(kw in question_lower for kw in [col_lower, col_lower.replace('_', ' ')]):
+                    group_col = col
+                    break
+            if not group_col:
+                for col in categorical_cols:
+                    if 'id' not in col.lower():
+                        group_col = col
+                        break
+            
+            if value_col and group_col:
+                # Calculate total revenue by category
+                grouped = df.groupby(group_col)[value_col].agg(['sum', 'mean', 'count']).sort_values('sum', ascending=False).head(10)
+                
+                response_text = f"**Revenue Analysis by {group_col}:**\n\n"
+                response_text += f"*(Based on {value_col} data)*\n\n"
+                
+                total_revenue = grouped['sum'].sum()
+                for idx, (category, row) in enumerate(grouped.iterrows(), 1):
+                    total = row['sum']
+                    avg = row['mean']
+                    count = int(row['count'])
+                    pct = (total / total_revenue) * 100
+                    response_text += f"{idx}. **{category}**:\n"
+                    response_text += f"   - Total: ${total:,.2f} ({pct:.1f}% of revenue)\n"
+                    response_text += f"   - Avg: ${avg:,.2f} per transaction\n"
+                    response_text += f"   - Volume: {count:,} transactions\n\n"
+                
+                response_text += f"**Total Revenue**: ${total_revenue:,.2f}\n\n"
+                response_text += f"💡 **Insight**: Top 3 categories account for {grouped.head(3)['sum'].sum()/total_revenue*100:.1f}% of revenue"
+                
+                return ChatResponse(response=response_text, context_used=True)
+        
         # Check for business insights/analysis queries
         if any(word in question_lower for word in ['insights', 'analysis', 'analyze', 'business', 'trends', 'patterns']):
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
