@@ -304,8 +304,8 @@ function App() {
       histogramData,
       numericCols, 
       categoricalCols,
-      bestCatCol: businessCols[0]?.name || 'Category',
-      secondCatCol: businessCols[1]?.name || 'Category',
+      bestCatCol: businessCols[0]?.name || 'Primary Category',
+      secondCatCol: businessCols[1]?.name || 'Secondary Category',
       businessCols
     };
   };
