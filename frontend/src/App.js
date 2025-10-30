@@ -179,10 +179,14 @@ function App() {
     const numericCols = columns_info.filter(col => col.data_type === 'numeric');
     const categoricalCols = columns_info.filter(col => col.data_type === 'categorical');
 
-    // Priority columns for e-commerce/business analysis
-    const BUSINESS_PRIORITY_KEYWORDS = [
-      'category', 'type', 'method', 'status', 'gender', 'department', 
-      'region', 'device', 'payment', 'product', 'rating', 'grade'
+    // Universal priority keywords for any dataset type
+    const UNIVERSAL_PRIORITY_KEYWORDS = [
+      // Academic/Education
+      'grade', 'class', 'level', 'department', 'major', 'course', 'subject', 'semester',
+      // Business/E-commerce  
+      'category', 'type', 'method', 'status', 'product', 'payment', 'device',
+      // General
+      'gender', 'region', 'city', 'state', 'country', 'rating', 'priority', 'group'
     ];
     
     const EXCLUDE_KEYWORDS = ['id', 'order', 'customer', 'code', 'sku', 'transaction'];
