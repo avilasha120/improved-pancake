@@ -421,16 +421,44 @@ async def chat_with_data(request: ChatRequest):
         if any(word in question_lower for word in ['split', 'breakdown', 'distribution', 'show', 'tell']):
             # Look for column name in the question
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+            numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             
-            # Find column mentioned in question
+            # Find column mentioned in question (skip ID columns)
             target_col = None
             for col in categorical_cols:
                 col_lower = col.lower()
+                # Skip ID columns
+                if 'id' in col_lower:
+                    continue
+                    
                 col_words = col_lower.split('_')
                 # Check if any part of column name is in question
                 if col_lower in question_lower or any(word in question_lower for word in col_words if len(word) > 3):
                     target_col = col
                     break
+            
+            # If categorical not found, check numeric columns (for rating, price, etc.)
+            if not target_col:
+                for col in numeric_cols:
+                    col_lower = col.lower()
+                    col_words = col_lower.split('_')
+                    if col_lower in question_lower or any(word in question_lower for word in col_words if len(word) > 3):
+                        # For numeric, show distribution stats
+                        response_text = f"**{col} Statistics:**\n\n"
+                        response_text += f"• Average: {df[col].mean():.2f}\n"
+                        response_text += f"• Median: {df[col].median():.2f}\n"
+                        response_text += f"• Min: {df[col].min():.2f}\n"
+                        response_text += f"• Max: {df[col].max():.2f}\n"
+                        response_text += f"• Std Dev: {df[col].std():.2f}\n"
+                        
+                        # Show distribution
+                        response_text += f"\n**Distribution:**\n"
+                        value_counts = df[col].value_counts().head(10)
+                        for value, count in value_counts.items():
+                            percentage = (count / len(df)) * 100
+                            response_text += f"• {value}: {count:,} ({percentage:.1f}%)\n"
+                        
+                        return ChatResponse(response=response_text, context_used=True)
             
             if target_col:
                 value_counts = df[target_col].value_counts()
