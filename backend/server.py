@@ -284,7 +284,8 @@ async def process_google_sheets(input: GoogleSheetsInput):
         # Calculate some basic stats
         insights_parts = [f"**Dataset Overview:**"]
         insights_parts.append(f"• Analyzed {len(df):,} records across {len(df.columns)} columns")
-        insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns\\n")
+        insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns")
+        insights_parts.append("")
         
         insights_parts.append(f"**Key Statistics:**")
         
