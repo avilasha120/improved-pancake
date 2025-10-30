@@ -192,41 +192,55 @@ async def upload_file(file: UploadFile = File(...)):
         # Get summary statistics
         summary_stats = get_summary_stats(df)
         
-        # Generate meaningful insights without AI (to avoid timeout)
+        # Generate comprehensive insights
         numeric_count = len([c for c in columns_info if c['data_type'] == 'numeric'])
         categorical_count = len([c for c in columns_info if c['data_type'] == 'categorical'])
         date_count = len([c for c in columns_info if c['data_type'] == 'date'])
         
-        # Calculate some basic stats
         insights_parts = ["**Dataset Overview:**"]
         insights_parts.append(f"• Analyzed {len(df):,} records across {len(df.columns)} columns")
         insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns")
         insights_parts.append("")
         
-        insights_parts.append("**Key Statistics:**")
-        
-        # Add numeric insights
+        # Numeric insights with trends
         if numeric_count > 0 and summary_stats.get('numeric_summary'):
-            for col_name, stats in list(summary_stats['numeric_summary'].items())[:2]:
+            insights_parts.append("**Numeric Analysis:**")
+            for col_name, stats in list(summary_stats['numeric_summary'].items())[:3]:
                 mean_val = stats.get('mean', 0)
                 max_val = stats.get('max', 0)
                 min_val = stats.get('min', 0)
-                insights_parts.append(f"• {col_name}: Average = {mean_val:,.2f}, Range = {min_val:,.2f} to {max_val:,.2f}")
-        
-        # Add categorical insights
-        if categorical_count > 0 and summary_stats.get('categorical_summary'):
+                std_val = stats.get('std', 0)
+                insights_parts.append(f"• {col_name}:")
+                insights_parts.append(f"  - Average: {mean_val:,.2f}")
+                insights_parts.append(f"  - Range: {min_val:,.2f} to {max_val:,.2f}")
+                insights_parts.append(f"  - Std Dev: {std_val:,.2f}")
+                
+                # Trend analysis
+                if len(df) >= 2:
+                    first_val = df[col_name].iloc[0] if pd.notna(df[col_name].iloc[0]) else 0
+                    last_val = df[col_name].iloc[-1] if pd.notna(df[col_name].iloc[-1]) else 0
+                    if first_val != 0:
+                        trend = ((last_val - first_val) / first_val) * 100
+                        direction = "↑ increasing" if trend > 0 else "↓ decreasing" if trend < 0 else "→ stable"
+                        insights_parts.append(f"  - Trend: {direction} ({trend:+.1f}%)")
             insights_parts.append("")
-            insights_parts.append("**Category Insights:**")
-            for col_name, cat_data in list(summary_stats['categorical_summary'].items())[:2]:
-                top_item = max(cat_data.items(), key=lambda x: x[1])
-                total_items = len(cat_data)
-                insights_parts.append(f"• {col_name}: {total_items} unique values, most frequent = '{top_item[0]}' ({top_item[1]} occurrences)")
         
-        insights_parts.append("")
-        insights_parts.append("💡 **Recommendation:** Use the 'Chat with Data' feature to ask specific questions like:")
-        insights_parts.append("  - What are the top performers?")
-        insights_parts.append("  - Show me trends over time")
-        insights_parts.append("  - What patterns do you see?")
+        # Categorical insights
+        if categorical_count > 0 and summary_stats.get('categorical_summary'):
+            insights_parts.append("**Category Insights:**")
+            for col_name, cat_data in list(summary_stats['categorical_summary'].items())[:3]:
+                # Skip ID columns
+                if 'id' not in col_name.lower() and 'order' not in col_name.lower():
+                    top_items = sorted(cat_data.items(), key=lambda x: x[1], reverse=True)[:3]
+                    total_items = len(cat_data)
+                    insights_parts.append(f"• {col_name}: {total_items} unique values")
+                    insights_parts.append(f"  - Top categories: {', '.join([f'{k} ({v})' for k, v in top_items])}")
+            insights_parts.append("")
+        
+        insights_parts.append("💡 **Next Steps:**")
+        insights_parts.append("  - Use 'Chat with Data' for specific questions")
+        insights_parts.append("  - Ask about correlations and patterns")
+        insights_parts.append("  - Request predictions or recommendations")
         
         insights = "\n".join(insights_parts)
         
