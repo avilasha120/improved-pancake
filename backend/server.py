@@ -460,15 +460,34 @@ async def chat_with_data(request: ChatRequest):
                 
                 return ChatResponse(response=response_text, context_used=True)
         
-        # Build context for AI
+        # Build comprehensive context for AI using full dataset aggregations
         context = f"""
-        Dataset: {dataset['name']}
-        Rows: {dataset['row_count']}
-        Columns: {', '.join([c['name'] for c in dataset['columns_info'][:10]])}
+Dataset: {dataset['name']}
+Total Records: {dataset['row_count']:,}
+Columns: {', '.join([c['name'] for c in dataset['columns_info']])}
+
+FULL DATASET STATISTICS:
+"""
         
-        Sample Data (first 10 rows):
-        {df.head(10).to_string()}
-        """
+        # Add numeric aggregations from full dataset
+        numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+        if numeric_cols:
+            context += "\nNumeric Columns Analysis:\n"
+            for col in numeric_cols[:5]:
+                if col in df.columns:
+                    context += f"  • {col}: Mean={df[col].mean():.2f}, Median={df[col].median():.2f}, Min={df[col].min():.2f}, Max={df[col].max():.2f}, StdDev={df[col].std():.2f}\n"
+        
+        # Add categorical distributions from full dataset
+        categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+        if categorical_cols:
+            context += "\nCategorical Columns Analysis:\n"
+            for col in categorical_cols[:5]:
+                if col in df.columns and 'id' not in col.lower() and 'order' not in col.lower():
+                    value_counts = df[col].value_counts().head(10)
+                    context += f"  • {col}: {len(df[col].unique())} unique values\n"
+                    context += f"    Top values: {', '.join([f'{k} ({v})' for k, v in value_counts.items()[:5]])}\n"
+        
+        context += f"\nSample Data (first 50 rows):\n{df.head(50).to_string()}\n"
         
         # Try AI with short timeout
         try:
