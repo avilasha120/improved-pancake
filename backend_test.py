@@ -212,30 +212,135 @@ Samantha King,B,Senior,3.3,Psychology,Female"""
         
         return success
 
-    def test_chat_functionality(self):
-        """Test chat with data"""
+    def test_chat_business_insights(self):
+        """Test chat with business insights query - should be student-focused"""
         if not self.dataset_id:
             print("   ⚠️  No dataset ID available, skipping test")
             return False
         
         success, response = self.run_test(
-            "Chat with Data",
+            "Chat - Business Insights (Student Context)",
             "POST",
             "chat",
             200,
             data={
                 "dataset_id": self.dataset_id,
-                "message": "What are the top 3 categories by sales?",
+                "message": "give me business insights",
                 "chat_history": []
             }
         )
         
         if success:
-            if 'response' in response:
-                print(f"   ✅ AI Response received (length: {len(response['response'])})")
-                print(f"   Response preview: {response['response'][:100]}...")
+            chat_response = response.get('response', '')
+            print(f"   Chat response preview: {chat_response[:200]}...")
+            
+            # Check for student-appropriate terms
+            student_terms = ['grade', 'gpa', 'student', 'class', 'academic', 'department', 'education']
+            business_terms = ['revenue', 'sales', 'product', 'customer', 'payment', 'profit', 'order']
+            
+            student_found = sum(1 for term in student_terms if term.lower() in chat_response.lower())
+            business_found = sum(1 for term in business_terms if term.lower() in chat_response.lower())
+            
+            print(f"   Student terms found: {student_found}")
+            print(f"   Business terms found: {business_found}")
+            
+            if business_found > student_found:
+                print(f"   ⚠️  WARNING: More business terms than student terms in response!")
+            
+        return success
+
+    def test_chat_class_level_breakdown(self):
+        """Test chat asking for class level breakdown with chart generation"""
+        if not self.dataset_id:
+            print("   ⚠️  No dataset ID available, skipping test")
+            return False
+        
+        success, response = self.run_test(
+            "Chat - Class Level Breakdown with Chart",
+            "POST",
+            "chat",
+            200,
+            data={
+                "dataset_id": self.dataset_id,
+                "message": "show me class level breakdown",
+                "chat_history": []
+            }
+        )
+        
+        if success:
+            chat_response = response.get('response', '')
+            chart_data = response.get('chart_data')
+            
+            print(f"   Response includes chart: {chart_data is not None}")
+            if chart_data:
+                print(f"   Chart type: {chart_data.get('chart_type')}")
+                print(f"   Chart title: {chart_data.get('title')}")
+                print(f"   Chart data points: {len(chart_data.get('data', []))}")
+            
+            # Check if response mentions class levels
+            class_levels = ['freshman', 'sophomore', 'junior', 'senior']
+            found_levels = [level for level in class_levels if level.lower() in chat_response.lower()]
+            print(f"   Class levels mentioned: {found_levels}")
+            
+        return success
+
+    def test_chat_grade_distribution(self):
+        """Test chat asking for grade distribution with chart"""
+        if not self.dataset_id:
+            print("   ⚠️  No dataset ID available, skipping test")
+            return False
+        
+        success, response = self.run_test(
+            "Chat - Grade Distribution Chart",
+            "POST",
+            "chat",
+            200,
+            data={
+                "dataset_id": self.dataset_id,
+                "message": "grade distribution",
+                "chat_history": []
+            }
+        )
+        
+        if success:
+            chart_data = response.get('chart_data')
+            print(f"   Chart generated: {chart_data is not None}")
+            if chart_data:
+                print(f"   Chart type: {chart_data.get('chart_type')}")
+                print(f"   Chart title: {chart_data.get('title')}")
+        
+        return success
+
+    def test_chat_suggestions_context(self):
+        """Test that chat suggestions are student-appropriate"""
+        if not self.dataset_id:
+            print("   ⚠️  No dataset ID available, skipping test")
+            return False
+        
+        # Test with a generic question to see suggestions
+        success, response = self.run_test(
+            "Chat - Context-Aware Suggestions",
+            "POST",
+            "chat",
+            200,
+            data={
+                "dataset_id": self.dataset_id,
+                "message": "what can you tell me about this data?",
+                "chat_history": []
+            }
+        )
+        
+        if success:
+            chat_response = response.get('response', '')
+            
+            # Check for inappropriate e-commerce suggestions
+            ecommerce_terms = ['top products', 'payment methods', 'revenue by category', 'customer segments']
+            inappropriate_found = [term for term in ecommerce_terms if term.lower() in chat_response.lower()]
+            
+            if inappropriate_found:
+                print(f"   ⚠️  WARNING: Inappropriate e-commerce suggestions found: {inappropriate_found}")
             else:
-                print(f"   ⚠️  No 'response' field in chat response")
+                print(f"   ✅ No inappropriate e-commerce suggestions detected")
         
         return success
 
