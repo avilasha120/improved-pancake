@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import axios from 'axios';
-import { Upload, Link, BarChart3, MessageSquare, Loader2, FileSpreadsheet, TrendingUp, Database } from 'lucide-react';
+import { Upload, Link, BarChart3, MessageSquare, Loader2, FileSpreadsheet, TrendingUp, Database, ChevronLeft } from 'lucide-react';
 import { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -18,7 +18,7 @@ const API = `${BACKEND_URL}/api`;
 const COLORS = ['#667eea', '#764ba2', '#f093fb', '#4facfe', '#43e97b', '#fa709a'];
 
 function App() {
-  const [activeTab, setActiveTab] = useState('upload');
+  const [activeTab, setActiveTab] = useState('excel-upload');
   const [uploading, setUploading] = useState(false);
   const [datasets, setDatasets] = useState([]);
   const [selectedDataset, setSelectedDataset] = useState(null);
@@ -27,6 +27,7 @@ function App() {
   const [chatHistory, setChatHistory] = useState([]);
   const [chatLoading, setChatLoading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [showChatSplit, setShowChatSplit] = useState(false);
   const fileInputRef = useRef(null);
   const chatEndRef = useRef(null);
 
@@ -44,12 +45,8 @@ function App() {
     try {
       const response = await axios.get(`${API}/datasets`);
       setDatasets(response.data);
-      if (response.data.length > 0 && !selectedDataset) {
-        setSelectedDataset(response.data[0]);
-      }
     } catch (error) {
       console.error('Error fetching datasets:', error);
-      toast.error('Failed to fetch datasets');
     }
   };
 
@@ -141,51 +138,270 @@ function App() {
   };
 
   const prepareChartData = () => {
-    if (!selectedDataset || !selectedDataset.summary_stats) return null;
+    if (!selectedDataset || !selectedDataset.data_preview) return null;
 
-    const { summary_stats, columns_info } = selectedDataset;
+    const { data_preview, columns_info } = selectedDataset;
     const numericCols = columns_info.filter(col => col.data_type === 'numeric');
     const categoricalCols = columns_info.filter(col => col.data_type === 'categorical');
 
-    // Bar chart data - categorical summary
+    // Bar chart - categorical data with counts
     const barData = [];
-    if (summary_stats.categorical_summary) {
-      const firstCat = Object.keys(summary_stats.categorical_summary)[0];
-      if (firstCat) {
-        const catData = summary_stats.categorical_summary[firstCat];
-        Object.entries(catData).slice(0, 6).forEach(([key, value]) => {
-          barData.push({ name: key, value: value });
-        });
-      }
+    if (categoricalCols.length > 0 && data_preview.length > 0) {
+      const catCol = categoricalCols[0].name;
+      const counts = {};
+      data_preview.forEach(row => {
+        const val = row[catCol];
+        counts[val] = (counts[val] || 0) + 1;
+      });
+      Object.entries(counts).forEach(([key, value]) => {
+        barData.push({ name: String(key), value: value });
+      });
     }
 
-    // Line chart data - numeric trends
+    // Line chart - numeric data over index
     const lineData = [];
-    if (summary_stats.numeric_summary && selectedDataset.data_preview) {
-      const firstNumeric = numericCols[0]?.name;
-      if (firstNumeric) {
-        selectedDataset.data_preview.slice(0, 10).forEach((row, idx) => {
-          lineData.push({ index: idx + 1, value: row[firstNumeric] });
+    if (numericCols.length > 0 && data_preview.length > 0) {
+      const numCol = numericCols[0].name;
+      data_preview.slice(0, 10).forEach((row, idx) => {
+        lineData.push({ 
+          index: idx + 1, 
+          [numCol]: parseFloat(row[numCol]) || 0 
         });
-      }
+      });
     }
 
-    // Pie chart data - distribution
-    const pieData = [];
-    if (summary_stats.categorical_summary) {
-      const firstCat = Object.keys(summary_stats.categorical_summary)[0];
-      if (firstCat) {
-        const catData = summary_stats.categorical_summary[firstCat];
-        Object.entries(catData).slice(0, 5).forEach(([key, value]) => {
-          pieData.push({ name: key, value: value });
-        });
-      }
-    }
+    // Pie chart - categorical distribution
+    const pieData = barData.slice(0, 6);
 
     return { barData, lineData, pieData, numericCols, categoricalCols };
   };
 
   const chartData = prepareChartData();
+
+  const renderDashboard = () => (
+    <div className="space-y-6">
+      {/* Dataset Header */}
+      <Card className="dashboard-card" data-testid="dataset-header-card">
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-2xl" data-testid="dataset-name">{selectedDataset.name}</CardTitle>
+              <CardDescription data-testid="dataset-meta">
+                Uploaded on {new Date(selectedDataset.upload_date).toLocaleDateString()} • {selectedDataset.row_count} rows • {selectedDataset.columns_info.length} columns
+              </CardDescription>
+            </div>
+            <Button 
+              onClick={() => setShowChatSplit(true)} 
+              variant="outline"
+              data-testid="open-chat-button"
+            >
+              <MessageSquare className="h-4 w-4 mr-2" />
+              Chat with Data
+            </Button>
+          </div>
+        </CardHeader>
+      </Card>
+
+      {/* Stats Overview */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <Card className="stat-card" data-testid="total-rows-card">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm opacity-90">Total Rows</p>
+              <p className="text-3xl font-bold mt-2" data-testid="total-rows">{selectedDataset.row_count}</p>
+            </div>
+            <Database className="h-10 w-10 opacity-80" />
+          </div>
+        </Card>
+        <Card className="stat-card" data-testid="total-columns-card">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm opacity-90">Total Columns</p>
+              <p className="text-3xl font-bold mt-2" data-testid="total-columns">{selectedDataset.columns_info.length}</p>
+            </div>
+            <BarChart3 className="h-10 w-10 opacity-80" />
+          </div>
+        </Card>
+        <Card className="stat-card" data-testid="data-types-card">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm opacity-90">Data Types</p>
+              <p className="text-3xl font-bold mt-2" data-testid="data-types">
+                {chartData?.numericCols.length || 0}N / {chartData?.categoricalCols.length || 0}C
+              </p>
+            </div>
+            <TrendingUp className="h-10 w-10 opacity-80" />
+          </div>
+        </Card>
+      </div>
+
+      {/* AI Insights */}
+      <Card className="dashboard-card" data-testid="ai-insights-card">
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <MessageSquare className="h-5 w-5" />
+            <span>AI-Powered Insights</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="insight-box" data-testid="ai-insights-content">
+            <div className="prose max-w-none">
+              {selectedDataset.insights?.split('\n').map((line, idx) => (
+                <p key={idx} className="mb-2 text-gray-700">{line}</p>
+              ))}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Charts */}
+      {chartData && (
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* Bar Chart */}
+          {chartData.barData.length > 0 && chartData.categoricalCols.length > 0 && (
+            <Card className="dashboard-card" data-testid="bar-chart-card">
+              <CardHeader>
+                <CardTitle>{chartData.categoricalCols[0]?.name || 'Category'} Distribution</CardTitle>
+                <CardDescription>Count of items per category</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={chartData.barData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" />
+                    <YAxis label={{ value: 'Count', angle: -90, position: 'insideLeft' }} />
+                    <Tooltip />
+                    <Bar dataKey="value" fill="#667eea" name="Count" />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Line Chart */}
+          {chartData.lineData.length > 0 && chartData.numericCols.length > 0 && (
+            <Card className="dashboard-card" data-testid="line-chart-card">
+              <CardHeader>
+                <CardTitle>{chartData.numericCols[0]?.name || 'Value'} Trend</CardTitle>
+                <CardDescription>Values across data points</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={chartData.lineData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="index" label={{ value: 'Data Point', position: 'insideBottom', offset: -5 }} />
+                    <YAxis label={{ value: chartData.numericCols[0]?.name || 'Value', angle: -90, position: 'insideLeft' }} />
+                    <Tooltip />
+                    <Line 
+                      type="monotone" 
+                      dataKey={chartData.numericCols[0]?.name} 
+                      stroke="#764ba2" 
+                      strokeWidth={2}
+                      name={chartData.numericCols[0]?.name}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Pie Chart */}
+          {chartData.pieData.length > 0 && chartData.categoricalCols.length > 0 && (
+            <Card className="dashboard-card" data-testid="pie-chart-card">
+              <CardHeader>
+                <CardTitle>{chartData.categoricalCols[0]?.name || 'Category'} Distribution</CardTitle>
+                <CardDescription>Proportion breakdown</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={chartData.pieData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      outerRadius={80}
+                      fill="#8884d8"
+                      dataKey="value"
+                    >
+                      {chartData.pieData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                    <Legend />
+                  </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderChat = () => (
+    <div className="space-y-4">
+      <ScrollArea className="h-[400px] w-full pr-4" data-testid="chat-history">
+        <div className="space-y-4">
+          {chatHistory.length === 0 ? (
+            <div className="text-center py-12" data-testid="chat-empty-state">
+              <MessageSquare className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-600 font-medium">Start a conversation!</p>
+              <p className="text-sm text-gray-500 mt-2">Try asking:</p>
+              <div className="mt-4 space-y-2">
+                <p className="text-sm text-gray-600">• "What's the summary of this data?"</p>
+                <p className="text-sm text-gray-600">• "Show me the top performers"</p>
+                <p className="text-sm text-gray-600">• "What trends do you see?"</p>
+              </div>
+            </div>
+          ) : (
+            chatHistory.map((msg, idx) => (
+              <div
+                key={idx}
+                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                data-testid={`chat-message-${idx}`}
+              >
+                <div className={`chat-bubble ${msg.role}`}>
+                  <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                </div>
+              </div>
+            ))
+          )}
+          {chatLoading && (
+            <div className="flex justify-start" data-testid="chat-loading">
+              <div className="chat-bubble assistant flex items-center space-x-2">
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>Thinking...</span>
+              </div>
+            </div>
+          )}
+          <div ref={chatEndRef} />
+        </div>
+      </ScrollArea>
+
+      <Separator className="my-4" />
+
+      <div className="flex space-x-2" data-testid="chat-input-container">
+        <Input
+          placeholder="Ask a question about your data..."
+          value={chatMessage}
+          onChange={(e) => setChatMessage(e.target.value)}
+          onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+          disabled={chatLoading}
+          data-testid="chat-input"
+        />
+        <Button
+          onClick={handleSendMessage}
+          disabled={chatLoading || !chatMessage.trim()}
+          className="primary-button"
+          data-testid="chat-send-button"
+        >
+          {chatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send'}
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50 to-purple-50">
@@ -200,6 +416,22 @@ function App() {
               <h1 className="text-2xl font-bold text-gray-900" data-testid="app-title">DataViz AI</h1>
             </div>
             <div className="flex items-center space-x-4">
+              {selectedDataset && (
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => {
+                    setSelectedDataset(null);
+                    setActiveTab('excel-upload');
+                    setChatHistory([]);
+                    setShowChatSplit(false);
+                  }}
+                  data-testid="new-upload-button"
+                >
+                  <Upload className="h-4 w-4 mr-2" />
+                  New Upload
+                </Button>
+              )}
               <span className="text-sm text-gray-600" data-testid="dataset-count">{datasets.length} Datasets</span>
             </div>
           </div>
@@ -208,31 +440,27 @@ function App() {
 
       {/* Main Content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 lg:w-[600px]" data-testid="main-tabs">
-            <TabsTrigger value="upload" className="space-x-2" data-testid="upload-tab">
-              <Upload className="h-4 w-4" />
-              <span>Upload</span>
-            </TabsTrigger>
-            <TabsTrigger value="dashboard" className="space-x-2" data-testid="dashboard-tab">
-              <BarChart3 className="h-4 w-4" />
-              <span>Dashboard</span>
-            </TabsTrigger>
-            <TabsTrigger value="chat" className="space-x-2" data-testid="chat-tab">
-              <MessageSquare className="h-4 w-4" />
-              <span>Chat</span>
-            </TabsTrigger>
-          </TabsList>
+        {!selectedDataset ? (
+          /* Upload Section */
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <TabsList className="grid w-full grid-cols-2 lg:w-[500px]" data-testid="upload-tabs">
+              <TabsTrigger value="excel-upload" className="space-x-2" data-testid="excel-upload-tab">
+                <FileSpreadsheet className="h-4 w-4" />
+                <span>Excel / CSV Upload</span>
+              </TabsTrigger>
+              <TabsTrigger value="google-sheets" className="space-x-2" data-testid="google-sheets-tab">
+                <Link className="h-4 w-4" />
+                <span>Google Sheets</span>
+              </TabsTrigger>
+            </TabsList>
 
-          {/* Upload Tab */}
-          <TabsContent value="upload" className="space-y-6">
-            <div className="grid md:grid-cols-2 gap-6">
-              {/* File Upload */}
+            {/* Excel Upload Tab */}
+            <TabsContent value="excel-upload">
               <Card className="dashboard-card" data-testid="file-upload-card">
                 <CardHeader>
                   <CardTitle className="flex items-center space-x-2">
                     <FileSpreadsheet className="h-5 w-5" />
-                    <span>Upload Excel File</span>
+                    <span>Upload Excel or CSV File</span>
                   </CardTitle>
                   <CardDescription>Supported formats: .xlsx, .xls, .csv</CardDescription>
                 </CardHeader>
@@ -265,15 +493,17 @@ function App() {
                   )}
                 </CardContent>
               </Card>
+            </TabsContent>
 
-              {/* Google Sheets */}
+            {/* Google Sheets Tab */}
+            <TabsContent value="google-sheets">
               <Card className="dashboard-card" data-testid="google-sheets-card">
                 <CardHeader>
                   <CardTitle className="flex items-center space-x-2">
                     <Link className="h-5 w-5" />
-                    <span>Google Sheets Link</span>
+                    <span>Import from Google Sheets</span>
                   </CardTitle>
-                  <CardDescription>Paste a public Google Sheets link</CardDescription>
+                  <CardDescription>Paste a public Google Sheets link to analyze your data</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
@@ -285,6 +515,7 @@ function App() {
                       onChange={(e) => setGoogleSheetUrl(e.target.value)}
                       data-testid="google-sheets-input"
                     />
+                    <p className="text-xs text-gray-500">⚠️ Make sure the sheet is publicly accessible</p>
                   </div>
                   <Button
                     onClick={handleGoogleSheets}
@@ -298,12 +529,15 @@ function App() {
                         Processing...
                       </>
                     ) : (
-                      'Process Sheet'
+                      <>
+                        <Link className="h-4 w-4 mr-2" />
+                        Process Google Sheet
+                      </>
                     )}
                   </Button>
                 </CardContent>
               </Card>
-            </div>
+            </TabsContent>
 
             {/* Recent Datasets */}
             {datasets.length > 0 && (
@@ -340,242 +574,81 @@ function App() {
                 </CardContent>
               </Card>
             )}
-          </TabsContent>
-
-          {/* Dashboard Tab */}
-          <TabsContent value="dashboard" className="space-y-6">
-            {selectedDataset ? (
-              <>
-                {/* Dataset Header */}
-                <Card className="dashboard-card" data-testid="dataset-header-card">
+          </Tabs>
+        ) : showChatSplit ? (
+          /* Split View: Dashboard + Chat */
+          <div className="space-y-4">
+            <Button 
+              variant="outline" 
+              onClick={() => setShowChatSplit(false)}
+              data-testid="close-chat-button"
+            >
+              <ChevronLeft className="h-4 w-4 mr-2" />
+              Back to Dashboard
+            </Button>
+            <div className="grid lg:grid-cols-2 gap-6">
+              {/* Left: Dashboard Summary */}
+              <div className="space-y-4">
+                <Card className="dashboard-card">
                   <CardHeader>
-                    <CardTitle className="text-2xl" data-testid="dataset-name">{selectedDataset.name}</CardTitle>
-                    <CardDescription data-testid="dataset-meta">
-                      Uploaded on {new Date(selectedDataset.upload_date).toLocaleDateString()} • {selectedDataset.row_count} rows • {selectedDataset.columns_info.length} columns
-                    </CardDescription>
+                    <CardTitle className="text-lg">{selectedDataset.name}</CardTitle>
+                    <CardDescription>{selectedDataset.row_count} rows • {selectedDataset.columns_info.length} columns</CardDescription>
                   </CardHeader>
                 </Card>
-
-                {/* Stats Overview */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <Card className="stat-card" data-testid="total-rows-card">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm opacity-90">Total Rows</p>
-                        <p className="text-3xl font-bold mt-2" data-testid="total-rows">{selectedDataset.row_count}</p>
-                      </div>
-                      <Database className="h-10 w-10 opacity-80" />
+                
+                {/* Key Stats */}
+                <div className="grid grid-cols-2 gap-4">
+                  <Card className="stat-card">
+                    <div className="text-center">
+                      <p className="text-sm opacity-90">Rows</p>
+                      <p className="text-2xl font-bold mt-1">{selectedDataset.row_count}</p>
                     </div>
                   </Card>
-                  <Card className="stat-card" data-testid="total-columns-card">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm opacity-90">Total Columns</p>
-                        <p className="text-3xl font-bold mt-2" data-testid="total-columns">{selectedDataset.columns_info.length}</p>
-                      </div>
-                      <BarChart3 className="h-10 w-10 opacity-80" />
-                    </div>
-                  </Card>
-                  <Card className="stat-card" data-testid="data-types-card">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm opacity-90">Data Types</p>
-                        <p className="text-3xl font-bold mt-2" data-testid="data-types">
-                          {chartData?.numericCols.length || 0}N / {chartData?.categoricalCols.length || 0}C
-                        </p>
-                      </div>
-                      <TrendingUp className="h-10 w-10 opacity-80" />
+                  <Card className="stat-card">
+                    <div className="text-center">
+                      <p className="text-sm opacity-90">Columns</p>
+                      <p className="text-2xl font-bold mt-1">{selectedDataset.columns_info.length}</p>
                     </div>
                   </Card>
                 </div>
 
-                {/* AI Insights */}
-                <Card className="dashboard-card" data-testid="ai-insights-card">
-                  <CardHeader>
-                    <CardTitle className="flex items-center space-x-2">
-                      <MessageSquare className="h-5 w-5" />
-                      <span>AI-Powered Insights</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="insight-box" data-testid="ai-insights-content">
-                      <div className="prose max-w-none">
-                        {selectedDataset.insights?.split('\n').map((line, idx) => (
-                          <p key={idx} className="mb-2 text-gray-700">{line}</p>
-                        ))}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                {/* Charts */}
-                {chartData && (
-                  <div className="grid md:grid-cols-2 gap-6">
-                    {/* Bar Chart */}
-                    {chartData.barData.length > 0 && (
-                      <Card className="dashboard-card" data-testid="bar-chart-card">
-                        <CardHeader>
-                          <CardTitle>Category Distribution</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <ResponsiveContainer width="100%" height={300}>
-                            <BarChart data={chartData.barData}>
-                              <CartesianGrid strokeDasharray="3 3" />
-                              <XAxis dataKey="name" />
-                              <YAxis />
-                              <Tooltip />
-                              <Bar dataKey="value" fill="#667eea" />
-                            </BarChart>
-                          </ResponsiveContainer>
-                        </CardContent>
-                      </Card>
-                    )}
-
-                    {/* Line Chart */}
-                    {chartData.lineData.length > 0 && (
-                      <Card className="dashboard-card" data-testid="line-chart-card">
-                        <CardHeader>
-                          <CardTitle>Trend Analysis</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <ResponsiveContainer width="100%" height={300}>
-                            <LineChart data={chartData.lineData}>
-                              <CartesianGrid strokeDasharray="3 3" />
-                              <XAxis dataKey="index" />
-                              <YAxis />
-                              <Tooltip />
-                              <Line type="monotone" dataKey="value" stroke="#764ba2" strokeWidth={2} />
-                            </LineChart>
-                          </ResponsiveContainer>
-                        </CardContent>
-                      </Card>
-                    )}
-
-                    {/* Pie Chart */}
-                    {chartData.pieData.length > 0 && (
-                      <Card className="dashboard-card" data-testid="pie-chart-card">
-                        <CardHeader>
-                          <CardTitle>Data Distribution</CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <ResponsiveContainer width="100%" height={300}>
-                            <PieChart>
-                              <Pie
-                                data={chartData.pieData}
-                                cx="50%"
-                                cy="50%"
-                                labelLine={false}
-                                label={(entry) => entry.name}
-                                outerRadius={80}
-                                fill="#8884d8"
-                                dataKey="value"
-                              >
-                                {chartData.pieData.map((entry, index) => (
-                                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                                ))}
-                              </Pie>
-                              <Tooltip />
-                            </PieChart>
-                          </ResponsiveContainer>
-                        </CardContent>
-                      </Card>
-                    )}
-                  </div>
+                {/* Small Chart Preview */}
+                {chartData && chartData.barData.length > 0 && (
+                  <Card className="dashboard-card">
+                    <CardHeader>
+                      <CardTitle className="text-base">Data Preview</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <ResponsiveContainer width="100%" height={200}>
+                        <BarChart data={chartData.barData}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="name" />
+                          <YAxis />
+                          <Tooltip />
+                          <Bar dataKey="value" fill="#667eea" />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </CardContent>
+                  </Card>
                 )}
-              </>
-            ) : (
-              <Card className="dashboard-card" data-testid="no-dataset-card">
-                <CardContent className="flex flex-col items-center justify-center py-16">
-                  <FileSpreadsheet className="h-16 w-16 text-gray-300 mb-4" />
-                  <p className="text-lg text-gray-600">No dataset selected</p>
-                  <p className="text-sm text-gray-500 mt-2">Upload a file to get started</p>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
+              </div>
 
-          {/* Chat Tab */}
-          <TabsContent value="chat" className="space-y-6">
-            {selectedDataset ? (
+              {/* Right: Chat */}
               <Card className="dashboard-card" data-testid="chat-interface-card">
                 <CardHeader>
                   <CardTitle>Chat with Your Data</CardTitle>
-                  <CardDescription>Ask questions about {selectedDataset.name}</CardDescription>
+                  <CardDescription>Ask questions and get AI-powered insights</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {/* Chat History */}
-                  <ScrollArea className="h-[400px] w-full pr-4 mb-4" data-testid="chat-history">
-                    <div className="space-y-4">
-                      {chatHistory.length === 0 ? (
-                        <div className="text-center py-12" data-testid="chat-empty-state">
-                          <MessageSquare className="h-12 w-12 text-gray-300 mx-auto mb-4" />
-                          <p className="text-gray-600 font-medium">Start a conversation!</p>
-                          <p className="text-sm text-gray-500 mt-2">Try asking:</p>
-                          <div className="mt-4 space-y-2">
-                            <p className="text-sm text-gray-600">• "What's the top-performing category?"</p>
-                            <p className="text-sm text-gray-600">• "Show sales trends over time"</p>
-                            <p className="text-sm text-gray-600">• "What are the key insights?"</p>
-                          </div>
-                        </div>
-                      ) : (
-                        chatHistory.map((msg, idx) => (
-                          <div
-                            key={idx}
-                            className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                            data-testid={`chat-message-${idx}`}
-                          >
-                            <div className={`chat-bubble ${msg.role}`}>
-                              <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                      {chatLoading && (
-                        <div className="flex justify-start" data-testid="chat-loading">
-                          <div className="chat-bubble assistant flex items-center space-x-2">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            <span>Thinking...</span>
-                          </div>
-                        </div>
-                      )}
-                      <div ref={chatEndRef} />
-                    </div>
-                  </ScrollArea>
-
-                  <Separator className="my-4" />
-
-                  {/* Chat Input */}
-                  <div className="flex space-x-2" data-testid="chat-input-container">
-                    <Input
-                      placeholder="Ask a question about your data..."
-                      value={chatMessage}
-                      onChange={(e) => setChatMessage(e.target.value)}
-                      onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
-                      disabled={chatLoading}
-                      data-testid="chat-input"
-                    />
-                    <Button
-                      onClick={handleSendMessage}
-                      disabled={chatLoading || !chatMessage.trim()}
-                      className="primary-button"
-                      data-testid="chat-send-button"
-                    >
-                      {chatLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Send'}
-                    </Button>
-                  </div>
+                  {renderChat()}
                 </CardContent>
               </Card>
-            ) : (
-              <Card className="dashboard-card" data-testid="chat-no-dataset-card">
-                <CardContent className="flex flex-col items-center justify-center py-16">
-                  <MessageSquare className="h-16 w-16 text-gray-300 mb-4" />
-                  <p className="text-lg text-gray-600">No dataset selected</p>
-                  <p className="text-sm text-gray-500 mt-2">Upload a file first to chat with your data</p>
-                </CardContent>
-              </Card>
-            )}
-          </TabsContent>
-        </Tabs>
+            </div>
+          </div>
+        ) : (
+          /* Full Dashboard View */
+          renderDashboard()
+        )}
       </main>
     </div>
   );
