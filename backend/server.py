@@ -607,7 +607,9 @@ async def chat_with_data(request: ChatRequest):
                         top_value = df[col].mode()[0] if len(df[col].mode()) > 0 else 'N/A'
                         response_text += f"\n  • {col}: {unique_count} unique values (most common: {top_value})"
             
-            response_text += f"\n\n💡 **Quick Insights**: The dataset contains {len(df):,} transactions/records ready for analysis. Ask me specific questions like 'what are the top products?' or 'show me payment method breakdown'."
+            # Generate dynamic suggestions based on actual columns
+            suggestions = generate_dynamic_suggestions(categorical_cols, numeric_cols)
+            response_text += f"\n\n💡 **Quick Insights**: The dataset contains {len(df):,} records ready for analysis. Try asking:\n{suggestions}"
             
             return ChatResponse(response=response_text, context_used=True)
         
