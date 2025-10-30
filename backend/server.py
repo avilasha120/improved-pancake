@@ -763,7 +763,11 @@ async def chat_with_data(request: ChatRequest):
                     
                     total = value_counts.sum()
                     response_text += f"\n**Total**: {total:,} records analyzed"
-                    return ChatResponse(response=response_text, context_used=True)
+                    
+                    # Generate chart for visualization
+                    chart_data = generate_chart_for_query(df, dataset['columns_info'], request.message)
+                    
+                    return ChatResponse(response=response_text, context_used=True, chart_data=chart_data)
         
         # Check for summary/overview questions
         if any(word in question_lower for word in ['summary', 'overview', 'summarize', 'summarise']):
