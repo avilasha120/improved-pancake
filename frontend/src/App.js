@@ -345,7 +345,7 @@ function App() {
       {/* Charts */}
       {chartData && (
         <div className="grid md:grid-cols-2 gap-6">
-          {/* Bar Chart */}
+          {/* Bar Chart - Primary Category */}
           {chartData.barData.length > 0 && (
             <Card className="dashboard-card" data-testid="bar-chart-card">
               <CardHeader>
@@ -366,38 +366,11 @@ function App() {
             </Card>
           )}
 
-          {/* Line Chart */}
-          {chartData.lineData.length > 0 && chartData.numericCols.length > 0 && (
-            <Card className="dashboard-card" data-testid="line-chart-card">
-              <CardHeader>
-                <CardTitle>{chartData.numericCols[0]?.name || 'Value'} Trend</CardTitle>
-                <CardDescription>Values across data points</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={chartData.lineData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="index" label={{ value: 'Data Point', position: 'insideBottom', offset: -5 }} />
-                    <YAxis label={{ value: chartData.numericCols[0]?.name || 'Value', angle: -90, position: 'insideLeft' }} />
-                    <Tooltip />
-                    <Line 
-                      type="monotone" 
-                      dataKey={chartData.numericCols[0]?.name} 
-                      stroke="#764ba2" 
-                      strokeWidth={2}
-                      name={chartData.numericCols[0]?.name}
-                    />
-                  </LineChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          )}
-
-          {/* Pie Chart */}
+          {/* Pie Chart - Secondary Category */}
           {chartData.pieData.length > 0 && (
             <Card className="dashboard-card" data-testid="pie-chart-card">
               <CardHeader>
-                <CardTitle>{chartData.bestCatCol} Distribution</CardTitle>
+                <CardTitle>{chartData.secondCatCol} Distribution</CardTitle>
                 <CardDescription>Proportion breakdown</CardDescription>
               </CardHeader>
               <CardContent>
@@ -420,6 +393,27 @@ function App() {
                     <Tooltip />
                     <Legend />
                   </PieChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Histogram - Numeric Distribution */}
+          {chartData.histogramData && chartData.histogramData.length > 0 && (
+            <Card className="dashboard-card" data-testid="histogram-chart-card">
+              <CardHeader>
+                <CardTitle>{chartData.histogramData[0]?.numericCol || 'Value'} Distribution</CardTitle>
+                <CardDescription>Frequency distribution across ranges</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={chartData.histogramData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="range" angle={-45} textAnchor="end" height={80} />
+                    <YAxis label={{ value: 'Frequency', angle: -90, position: 'insideLeft' }} />
+                    <Tooltip />
+                    <Bar dataKey="count" fill="#764ba2" name="Frequency" />
+                  </BarChart>
                 </ResponsiveContainer>
               </CardContent>
             </Card>
