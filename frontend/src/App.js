@@ -159,7 +159,11 @@ function App() {
         message: userMessage,
         chat_history: chatHistory
       });
-      setChatHistory(prev => [...prev, { role: 'assistant', content: response.data.response }]);
+      setChatHistory(prev => [...prev, { 
+        role: 'assistant', 
+        content: response.data.response,
+        chart_data: response.data.chart_data 
+      }]);
     } catch (error) {
       console.error('Error sending message:', error);
       toast.error('Failed to get response');
