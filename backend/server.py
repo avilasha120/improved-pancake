@@ -436,7 +436,7 @@ async def chat_with_data(request: ChatRequest):
             group_col = None
             
             # First: Check if user mentioned specific grouping in question
-            for keyword in ['category', 'product', 'device', 'payment', 'city', 'region', 'gender']:
+            for keyword in ['categor', 'product', 'device', 'payment', 'city', 'region', 'gender']:
                 if keyword in question_lower:
                     for col in categorical_cols:
                         if keyword in col.lower() and 'id' not in col.lower():
