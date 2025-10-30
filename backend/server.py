@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, UploadFile, File, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,10 +6,13 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
 from datetime import datetime, timezone
-
+import pandas as pd
+import io
+import json
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -25,46 +28,347 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
-
 # Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+class DatasetCreate(BaseModel):
+    name: str
+    file_type: str
+
+class ColumnInfo(BaseModel):
+    name: str
+    data_type: str
+    sample_values: List[Any]
+
+class Dataset(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    name: str
+    file_type: str
+    upload_date: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    columns_info: List[Dict[str, Any]]
+    row_count: int
+    insights: Optional[str] = None
+    summary_stats: Optional[Dict[str, Any]] = None
+    data_preview: Optional[List[Dict[str, Any]]] = None
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
+class GoogleSheetsInput(BaseModel):
+    url: str
+    name: Optional[str] = None
 
-# Add your routes to the router instead of directly to app
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
+class ChatRequest(BaseModel):
+    dataset_id: str
+    message: str
+    chat_history: Optional[List[ChatMessage]] = []
+
+class ChatResponse(BaseModel):
+    response: str
+    context_used: bool
+
+# Helper functions
+def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
+    """Detect column types and classify as numeric, categorical, or date"""
+    columns_info = []
+    
+    for col in df.columns:
+        col_data = df[col].dropna()
+        
+        # Try to detect date columns
+        is_date = False
+        if col_data.dtype == 'object':
+            try:
+                pd.to_datetime(col_data.head(10))
+                is_date = True
+            except:
+                pass
+        
+        # Determine column type
+        if is_date:
+            col_type = 'date'
+        elif pd.api.types.is_numeric_dtype(df[col]):
+            col_type = 'numeric'
+        else:
+            col_type = 'categorical'
+        
+        # Get sample values
+        sample_values = col_data.head(5).tolist()
+        
+        columns_info.append({
+            'name': col,
+            'data_type': col_type,
+            'sample_values': [str(v) for v in sample_values]
+        })
+    
+    return columns_info
+
+def get_summary_stats(df: pd.DataFrame) -> Dict[str, Any]:
+    """Generate summary statistics for the dataset"""
+    stats = {}
+    
+    # Numeric columns
+    numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
+    if numeric_cols:
+        stats['numeric_summary'] = df[numeric_cols].describe().to_dict()
+    
+    # Categorical columns
+    categorical_cols = df.select_dtypes(include=['object']).columns.tolist()
+    if categorical_cols:
+        stats['categorical_summary'] = {}
+        for col in categorical_cols[:5]:  # Limit to first 5 categorical columns
+            value_counts = df[col].value_counts().head(10).to_dict()
+            stats['categorical_summary'][col] = value_counts
+    
+    return stats
+
+async def generate_ai_insights(df: pd.DataFrame, columns_info: List[Dict], summary_stats: Dict) -> str:
+    """Generate AI-powered insights using OpenAI GPT-5"""
+    try:
+        # Prepare data summary for AI
+        data_summary = f"""
+        Dataset Overview:
+        - Total Rows: {len(df)}
+        - Total Columns: {len(df.columns)}
+        - Column Types: {json.dumps(columns_info, indent=2)}
+        - Summary Statistics: {json.dumps(summary_stats, indent=2)}
+        
+        First few rows:
+        {df.head(10).to_string()}
+        """
+        
+        # Initialize LLM Chat
+        chat = LlmChat(
+            api_key=os.environ.get('EMERGENT_LLM_KEY'),
+            session_id=f"insights-{uuid.uuid4()}",
+            system_message="You are a data analyst expert. Analyze the provided dataset and provide key insights, trends, patterns, and anomalies. Be specific and actionable."
+        ).with_model("openai", "gpt-5")
+        
+        user_message = UserMessage(
+            text=f"""Analyze this dataset and provide:
+            1. Key insights and patterns
+            2. Notable trends
+            3. Any anomalies or outliers
+            4. Actionable recommendations
+            
+            Dataset Summary:
+            {data_summary}
+            
+            Provide a clear, structured analysis."""
+        )
+        
+        response = await chat.send_message(user_message)
+        return response
+    except Exception as e:
+        logging.error(f"Error generating AI insights: {e}")
+        return "AI insights generation failed. Please try again."
+
+# API Endpoints
 @api_router.get("/")
 async def root():
-    return {"message": "Hello World"}
+    return {"message": "Data Analysis API"}
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
+@api_router.post("/upload", response_model=Dataset)
+async def upload_file(file: UploadFile = File(...)):
+    """Upload and analyze Excel file"""
+    try:
+        # Read the file
+        contents = await file.read()
+        
+        # Parse Excel file
+        if file.filename.endswith('.xlsx') or file.filename.endswith('.xls'):
+            df = pd.read_excel(io.BytesIO(contents))
+        elif file.filename.endswith('.csv'):
+            df = pd.read_csv(io.BytesIO(contents))
+        else:
+            raise HTTPException(status_code=400, detail="Unsupported file format. Please upload .xlsx, .xls, or .csv")
+        
+        # Detect column types
+        columns_info = detect_column_types(df)
+        
+        # Get summary statistics
+        summary_stats = get_summary_stats(df)
+        
+        # Generate AI insights
+        insights = await generate_ai_insights(df, columns_info, summary_stats)
+        
+        # Create dataset object
+        dataset = Dataset(
+            name=file.filename,
+            file_type=file.filename.split('.')[-1],
+            columns_info=columns_info,
+            row_count=len(df),
+            insights=insights,
+            summary_stats=summary_stats,
+            data_preview=df.head(10).to_dict(orient='records')
+        )
+        
+        # Store in MongoDB
+        doc = dataset.model_dump()
+        doc['upload_date'] = doc['upload_date'].isoformat()
+        doc['raw_data'] = df.to_dict(orient='records')  # Store full data
+        
+        await db.datasets.insert_one(doc)
+        
+        return dataset
+    except Exception as e:
+        logging.error(f"Error uploading file: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
-    
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
-    
-    return status_checks
+@api_router.post("/google-sheets", response_model=Dataset)
+async def process_google_sheets(input: GoogleSheetsInput):
+    """Process Google Sheets link (public sheets only)"""
+    try:
+        # Extract sheet ID from URL
+        url = input.url
+        if '/d/' in url:
+            sheet_id = url.split('/d/')[1].split('/')[0]
+        else:
+            raise HTTPException(status_code=400, detail="Invalid Google Sheets URL")
+        
+        # Convert to CSV export URL
+        csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv"
+        
+        # Read data
+        df = pd.read_csv(csv_url)
+        
+        # Detect column types
+        columns_info = detect_column_types(df)
+        
+        # Get summary statistics
+        summary_stats = get_summary_stats(df)
+        
+        # Generate AI insights
+        insights = await generate_ai_insights(df, columns_info, summary_stats)
+        
+        # Create dataset object
+        dataset_name = input.name if input.name else f"Google Sheet - {sheet_id[:8]}"
+        dataset = Dataset(
+            name=dataset_name,
+            file_type="google_sheets",
+            columns_info=columns_info,
+            row_count=len(df),
+            insights=insights,
+            summary_stats=summary_stats,
+            data_preview=df.head(10).to_dict(orient='records')
+        )
+        
+        # Store in MongoDB
+        doc = dataset.model_dump()
+        doc['upload_date'] = doc['upload_date'].isoformat()
+        doc['raw_data'] = df.to_dict(orient='records')  # Store full data
+        
+        await db.datasets.insert_one(doc)
+        
+        return dataset
+    except Exception as e:
+        logging.error(f"Error processing Google Sheets: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/datasets", response_model=List[Dataset])
+async def get_datasets():
+    """Get all datasets"""
+    try:
+        datasets = await db.datasets.find({}, {"_id": 0, "raw_data": 0}).to_list(1000)
+        
+        for dataset in datasets:
+            if isinstance(dataset['upload_date'], str):
+                dataset['upload_date'] = datetime.fromisoformat(dataset['upload_date'])
+        
+        return datasets
+    except Exception as e:
+        logging.error(f"Error fetching datasets: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/dataset/{dataset_id}", response_model=Dataset)
+async def get_dataset(dataset_id: str):
+    """Get specific dataset with analysis"""
+    try:
+        dataset = await db.datasets.find_one({"id": dataset_id}, {"_id": 0, "raw_data": 0})
+        
+        if not dataset:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        
+        if isinstance(dataset['upload_date'], str):
+            dataset['upload_date'] = datetime.fromisoformat(dataset['upload_date'])
+        
+        return dataset
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error fetching dataset: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/chat", response_model=ChatResponse)
+async def chat_with_data(request: ChatRequest):
+    """Chat with data using AI"""
+    try:
+        # Fetch dataset from MongoDB
+        dataset = await db.datasets.find_one({"id": request.dataset_id}, {"_id": 0})
+        
+        if not dataset:
+            raise HTTPException(status_code=404, detail="Dataset not found")
+        
+        # Prepare context
+        df = pd.DataFrame(dataset['raw_data'])
+        
+        # Build context for AI
+        context = f"""
+        Dataset: {dataset['name']}
+        Rows: {dataset['row_count']}
+        Columns: {json.dumps(dataset['columns_info'], indent=2)}
+        Summary Stats: {json.dumps(dataset.get('summary_stats', {}), indent=2)}
+        
+        Sample Data:
+        {df.head(20).to_string()}
+        """
+        
+        # Initialize chat
+        chat = LlmChat(
+            api_key=os.environ.get('EMERGENT_LLM_KEY'),
+            session_id=f"chat-{request.dataset_id}",
+            system_message=f"""You are a data analysis assistant. You have access to a dataset and can answer questions about it. 
+            Provide specific, data-driven answers. When asked about trends, top performers, or predictions, use the actual data provided.
+            
+            Context:
+            {context}
+            
+            Answer questions clearly and provide specific numbers and insights from the data."""
+        ).with_model("openai", "gpt-5")
+        
+        user_message = UserMessage(text=request.message)
+        response = await chat.send_message(user_message)
+        
+        # Store chat history
+        chat_doc = {
+            "dataset_id": request.dataset_id,
+            "message": request.message,
+            "response": response,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }
+        await db.chat_history.insert_one(chat_doc)
+        
+        return ChatResponse(response=response, context_used=True)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logging.error(f"Error in chat: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.get("/chat/{dataset_id}")
+async def get_chat_history(dataset_id: str):
+    """Get chat history for a dataset"""
+    try:
+        history = await db.chat_history.find(
+            {"dataset_id": dataset_id}, 
+            {"_id": 0}
+        ).sort("timestamp", 1).to_list(1000)
+        
+        return {"history": history}
+    except Exception as e:
+        logging.error(f"Error fetching chat history: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # Include the router in the main app
 app.include_router(api_router)
