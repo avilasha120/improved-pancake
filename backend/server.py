@@ -541,13 +541,11 @@ async def chat_with_data(request: ChatRequest):
                 correlation = df[[corr_col1, corr_col2]].corr().iloc[0, 1]
                 response_text += f"• {corr_col1} & {corr_col2}: {correlation:.2f} correlation\n"
             
-            # Recommendations
+            # Dynamic recommendations based on actual columns
             response_text += "\n**💡 Recommendations:**\n"
             response_text += f"• Dataset has {len(df):,} records - sufficient for analysis\n"
-            response_text += "• Ask specific questions like:\n"
-            response_text += "  - 'What are the top performers?'\n"
-            response_text += "  - 'Show me trends over time'\n"
-            response_text += "  - 'Which categories generate most revenue?'\n"
+            suggestions = generate_dynamic_suggestions(categorical_cols, numeric_cols)
+            response_text += f"• Try these questions:\n{suggestions.replace('•', '  -')}\n"
             
             return ChatResponse(response=response_text, context_used=True)
         
