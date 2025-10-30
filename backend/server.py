@@ -198,12 +198,12 @@ async def upload_file(file: UploadFile = File(...)):
         date_count = len([c for c in columns_info if c['data_type'] == 'date'])
         
         # Calculate some basic stats
-        insights_parts = [f"**Dataset Overview:**"]
+        insights_parts = ["**Dataset Overview:**"]
         insights_parts.append(f"• Analyzed {len(df):,} records across {len(df.columns)} columns")
         insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns")
         insights_parts.append("")
         
-        insights_parts.append(f"**Key Statistics:**")
+        insights_parts.append("**Key Statistics:**")
         
         # Add numeric insights
         if numeric_count > 0 and summary_stats.get('numeric_summary'):
@@ -216,7 +216,7 @@ async def upload_file(file: UploadFile = File(...)):
         # Add categorical insights
         if categorical_count > 0 and summary_stats.get('categorical_summary'):
             insights_parts.append("")
-            insights_parts.append(f"**Category Insights:**")
+            insights_parts.append("**Category Insights:**")
             for col_name, cat_data in list(summary_stats['categorical_summary'].items())[:2]:
                 top_item = max(cat_data.items(), key=lambda x: x[1])
                 total_items = len(cat_data)
@@ -282,12 +282,12 @@ async def process_google_sheets(input: GoogleSheetsInput):
         date_count = len([c for c in columns_info if c['data_type'] == 'date'])
         
         # Calculate some basic stats
-        insights_parts = [f"**Dataset Overview:**"]
+        insights_parts = ["**Dataset Overview:**"]
         insights_parts.append(f"• Analyzed {len(df):,} records across {len(df.columns)} columns")
         insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns")
         insights_parts.append("")
         
-        insights_parts.append(f"**Key Statistics:**")
+        insights_parts.append("**Key Statistics:**")
         
         # Add numeric insights
         if numeric_count > 0 and summary_stats.get('numeric_summary'):
@@ -300,7 +300,7 @@ async def process_google_sheets(input: GoogleSheetsInput):
         # Add categorical insights
         if categorical_count > 0 and summary_stats.get('categorical_summary'):
             insights_parts.append("")
-            insights_parts.append(f"**Category Insights:**")
+            insights_parts.append("**Category Insights:**")
             for col_name, cat_data in list(summary_stats['categorical_summary'].items())[:2]:
                 top_item = max(cat_data.items(), key=lambda x: x[1])
                 total_items = len(cat_data)
