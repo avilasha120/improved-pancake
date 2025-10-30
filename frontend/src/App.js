@@ -144,33 +144,55 @@ function App() {
     const numericCols = columns_info.filter(col => col.data_type === 'numeric');
     const categoricalCols = columns_info.filter(col => col.data_type === 'categorical');
 
-    // Bar chart - categorical data with counts
+    // Bar chart - Find a good categorical column (avoid IDs)
     const barData = [];
     if (categoricalCols.length > 0 && data_preview.length > 0) {
-      const catCol = categoricalCols[0].name;
-      const counts = {};
-      data_preview.forEach(row => {
-        const val = row[catCol];
-        counts[val] = (counts[val] || 0) + 1;
+      // Try to find the best categorical column (not IDs)
+      let bestCatCol = categoricalCols.find(col => {
+        const name = col.name.toLowerCase();
+        return !name.includes('id') && !name.includes('order') && !name.includes('customer_id');
       });
-      Object.entries(counts).forEach(([key, value]) => {
-        barData.push({ name: String(key), value: value });
-      });
+      
+      // Fallback to first categorical if no good match
+      if (!bestCatCol && categoricalCols.length > 0) {
+        bestCatCol = categoricalCols[categoricalCols.length - 1]; // Try last one
+      }
+      
+      if (bestCatCol) {
+        const catCol = bestCatCol.name;
+        const counts = {};
+        data_preview.forEach(row => {
+          const val = String(row[catCol] || 'Unknown');
+          counts[val] = (counts[val] || 0) + 1;
+        });
+        
+        // Sort by count and take top items
+        const sorted = Object.entries(counts)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10);
+        
+        sorted.forEach(([key, value]) => {
+          barData.push({ name: String(key), value: value });
+        });
+      }
     }
 
-    // Line chart - numeric data over index
+    // Line chart - numeric data over index or date
     const lineData = [];
     if (numericCols.length > 0 && data_preview.length > 0) {
       const numCol = numericCols[0].name;
-      data_preview.slice(0, 10).forEach((row, idx) => {
-        lineData.push({ 
-          index: idx + 1, 
-          [numCol]: parseFloat(row[numCol]) || 0 
-        });
+      data_preview.slice(0, Math.min(20, data_preview.length)).forEach((row, idx) => {
+        const value = parseFloat(row[numCol]);
+        if (!isNaN(value)) {
+          lineData.push({ 
+            index: idx + 1, 
+            [numCol]: value
+          });
+        }
       });
     }
 
-    // Pie chart - categorical distribution
+    // Pie chart - categorical distribution (top categories only)
     const pieData = barData.slice(0, 6);
 
     return { barData, lineData, pieData, numericCols, categoricalCols };
