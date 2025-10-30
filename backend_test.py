@@ -56,19 +56,29 @@ class DataVizAPITester:
             print(f"❌ Failed - Error: {str(e)}")
             return False, {}
 
-    def create_sample_csv(self):
-        """Create sample CSV data for testing"""
-        csv_data = """Name,Sales,Date,Category
-John Smith,1500,2024-01-15,Electronics
-Jane Doe,2300,2024-01-16,Clothing
-Bob Johnson,1800,2024-01-17,Electronics
-Alice Brown,2100,2024-01-18,Home & Garden
-Charlie Wilson,1200,2024-01-19,Clothing
-Diana Davis,2800,2024-01-20,Electronics
-Eve Miller,1600,2024-01-21,Home & Garden
-Frank Garcia,2200,2024-01-22,Clothing
-Grace Lee,1900,2024-01-23,Electronics
-Henry Taylor,2500,2024-01-24,Home & Garden"""
+    def create_student_csv(self):
+        """Create student CSV data for testing"""
+        csv_data = """Student_Name,Grade,Class_Level,GPA,Department,Gender
+John Smith,A,Freshman,3.8,Computer Science,Male
+Sarah Johnson,B+,Sophomore,3.6,Biology,Female
+Michael Brown,A-,Junior,3.7,Mathematics,Male
+Emily Davis,B,Senior,3.4,Psychology,Female
+David Wilson,A,Freshman,3.9,Engineering,Male
+Jessica Miller,B-,Sophomore,3.2,English,Female
+Christopher Lee,A+,Junior,4.0,Physics,Male
+Amanda Taylor,B+,Senior,3.5,Chemistry,Female
+Matthew Anderson,A-,Freshman,3.8,Computer Science,Male
+Ashley Thomas,B,Sophomore,3.3,Biology,Female
+Daniel Jackson,A,Junior,3.9,Mathematics,Male
+Lauren White,B+,Senior,3.6,Psychology,Female
+Ryan Harris,A-,Freshman,3.7,Engineering,Male
+Megan Clark,B,Sophomore,3.4,English,Female
+Kevin Lewis,A+,Junior,4.0,Physics,Male
+Stephanie Walker,B-,Senior,3.1,Chemistry,Female
+Brandon Hall,A,Freshman,3.8,Computer Science,Male
+Nicole Allen,B+,Sophomore,3.5,Biology,Female
+Justin Young,A-,Junior,3.7,Mathematics,Male
+Samantha King,B,Senior,3.3,Psychology,Female"""
         
         return io.BytesIO(csv_data.encode('utf-8'))
 
