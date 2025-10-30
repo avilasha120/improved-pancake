@@ -417,23 +417,31 @@ async def chat_with_data(request: ChatRequest):
         # For simple statistical questions, answer directly without AI
         question_lower = request.message.lower()
         
-        # Check for summary/basic stats questions
-        if any(word in question_lower for word in ['summary', 'overview', 'statistics', 'stats']):
+        # Check for summary/overview questions
+        if any(word in question_lower for word in ['summary', 'overview', 'summarize', 'summarise']):
             numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
             categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
             
-            response_text = f"""**Dataset Summary:**
+            response_text = f"""**Dataset Summary: {dataset['name']}**
 
-• Total Records: {len(df):,}
-• Numeric Columns: {', '.join(numeric_cols[:5]) if numeric_cols else 'None'}
-• Categorical Columns: {', '.join(categorical_cols[:5]) if categorical_cols else 'None'}
+📊 **Size**: {len(df):,} records across {len(df.columns)} columns
 
-**Quick Statistics:**
-"""
+📈 **Numeric Metrics**:"""
+            
             if numeric_cols:
-                for col in numeric_cols[:3]:
+                for col in numeric_cols[:4]:
                     if col in df.columns:
-                        response_text += f"\n• {col}: Mean = {df[col].mean():.2f}, Min = {df[col].min():.2f}, Max = {df[col].max():.2f}"
+                        response_text += f"\n  • {col}: Avg={df[col].mean():.2f}, Min={df[col].min():.2f}, Max={df[col].max():.2f}"
+            
+            response_text += f"\n\n📂 **Categories**:"
+            if categorical_cols:
+                for col in categorical_cols[:4]:
+                    if col in df.columns and 'id' not in col.lower():
+                        unique_count = df[col].nunique()
+                        top_value = df[col].mode()[0] if len(df[col].mode()) > 0 else 'N/A'
+                        response_text += f"\n  • {col}: {unique_count} unique values (most common: {top_value})"
+            
+            response_text += f"\n\n💡 **Quick Insights**: The dataset contains {len(df):,} transactions/records ready for analysis. Ask me specific questions like 'what are the top products?' or 'show me payment method breakdown'."
             
             return ChatResponse(response=response_text, context_used=True)
         
