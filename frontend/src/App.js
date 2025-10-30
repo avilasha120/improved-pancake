@@ -433,9 +433,20 @@ function App() {
               <p className="text-gray-600 font-medium">Start a conversation!</p>
               <p className="text-sm text-gray-500 mt-2">Try asking:</p>
               <div className="mt-4 space-y-2">
-                <p className="text-sm text-gray-600">• "What's the summary of this data?"</p>
-                <p className="text-sm text-gray-600">• "Show me the top performers"</p>
-                <p className="text-sm text-gray-600">• "What trends do you see?"</p>
+                {selectedDataset && selectedDataset.columns_info ? (
+                  generateDynamicSuggestions(selectedDataset.columns_info).map((suggestion, idx) => (
+                    <p key={idx} className="text-sm text-gray-600 cursor-pointer hover:text-purple-600" 
+                       onClick={() => setChatMessage(suggestion.replace('• ', '').replace(/'/g, ''))}>
+                      {suggestion}
+                    </p>
+                  ))
+                ) : (
+                  <>
+                    <p className="text-sm text-gray-600">• "What's the summary of this data?"</p>
+                    <p className="text-sm text-gray-600">• "Show me key insights"</p>
+                    <p className="text-sm text-gray-600">• "What trends do you see?"</p>
+                  </>
+                )}
               </div>
             </div>
           ) : (
