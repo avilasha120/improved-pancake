@@ -195,8 +195,8 @@ function App() {
     const findBusinessCategoricalColumns = () => {
       const results = [];
       
-      // First: find priority business columns
-      for (const keyword of BUSINESS_PRIORITY_KEYWORDS) {
+      // First: find priority columns based on universal keywords
+      for (const keyword of UNIVERSAL_PRIORITY_KEYWORDS) {
         const match = categoricalCols.find(col => 
           col.name.toLowerCase().includes(keyword) && 
           !EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl))
