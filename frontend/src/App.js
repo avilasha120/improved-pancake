@@ -140,34 +140,46 @@ function App() {
   const prepareChartData = () => {
     if (!selectedDataset || !selectedDataset.data_preview) return null;
 
-    const { data_preview, columns_info } = selectedDataset;
+    const { data_preview, columns_info, summary_stats } = selectedDataset;
     const numericCols = columns_info.filter(col => col.data_type === 'numeric');
     const categoricalCols = columns_info.filter(col => col.data_type === 'categorical');
 
-    // Bar chart - Find a good categorical column (avoid IDs)
-    const barData = [];
-    if (categoricalCols.length > 0 && data_preview.length > 0) {
-      // Try to find the best categorical column (not IDs)
-      let bestCatCol = categoricalCols.find(col => {
-        const name = col.name.toLowerCase();
-        return !name.includes('id') && !name.includes('order') && !name.includes('customer_id');
-      });
-      
-      // Fallback to first categorical if no good match
-      if (!bestCatCol && categoricalCols.length > 0) {
-        bestCatCol = categoricalCols[categoricalCols.length - 1]; // Try last one
+    // Priority columns for e-commerce/business analysis
+    const BUSINESS_PRIORITY_KEYWORDS = [
+      'category', 'type', 'method', 'status', 'gender', 'department', 
+      'region', 'device', 'payment', 'product', 'rating', 'grade'
+    ];
+    
+    const EXCLUDE_KEYWORDS = ['id', 'order', 'customer', 'code', 'sku', 'transaction'];
+
+    // Find best categorical column for bar/pie charts
+    const findBestCategoricalColumn = () => {
+      // First priority: Look for business-relevant columns
+      for (const keyword of BUSINESS_PRIORITY_KEYWORDS) {
+        const match = categoricalCols.find(col => 
+          col.name.toLowerCase().includes(keyword) && 
+          !EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl))
+        );
+        if (match) return match;
       }
       
-      if (bestCatCol) {
-        const catCol = bestCatCol.name;
-        const counts = {};
-        data_preview.forEach(row => {
-          const val = String(row[catCol] || 'Unknown');
-          counts[val] = (counts[val] || 0) + 1;
-        });
-        
-        // Sort by count and take top items
-        const sorted = Object.entries(counts)
+      // Fallback: Find any non-ID column
+      const fallback = categoricalCols.find(col => 
+        !EXCLUDE_KEYWORDS.some(excl => col.name.toLowerCase().includes(excl))
+      );
+      return fallback || categoricalCols[0];
+    };
+
+    // Bar chart - Use categorical summary from backend (full dataset)
+    const barData = [];
+    const bestCatCol = findBestCategoricalColumn();
+    
+    if (bestCatCol && summary_stats?.categorical_summary) {
+      const catName = bestCatCol.name;
+      const catSummary = summary_stats.categorical_summary[catName];
+      
+      if (catSummary) {
+        const sorted = Object.entries(catSummary)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 10);
         
@@ -177,25 +189,39 @@ function App() {
       }
     }
 
-    // Line chart - numeric data over index or date
+    // Line chart - numeric trend from full preview
     const lineData = [];
     if (numericCols.length > 0 && data_preview.length > 0) {
-      const numCol = numericCols[0].name;
-      data_preview.slice(0, Math.min(20, data_preview.length)).forEach((row, idx) => {
-        const value = parseFloat(row[numCol]);
+      // Find most relevant numeric column (price, amount, revenue, sales, etc.)
+      const NUMERIC_PRIORITY = ['price', 'amount', 'revenue', 'sales', 'total', 'value', 'rating'];
+      let numCol = numericCols.find(col => 
+        NUMERIC_PRIORITY.some(kw => col.name.toLowerCase().includes(kw))
+      );
+      
+      if (!numCol) numCol = numericCols[0];
+      
+      data_preview.slice(0, Math.min(30, data_preview.length)).forEach((row, idx) => {
+        const value = parseFloat(row[numCol.name]);
         if (!isNaN(value)) {
           lineData.push({ 
             index: idx + 1, 
-            [numCol]: value
+            [numCol.name]: value
           });
         }
       });
     }
 
-    // Pie chart - categorical distribution (top categories only)
+    // Pie chart - same as bar chart but limited to 6 items
     const pieData = barData.slice(0, 6);
 
-    return { barData, lineData, pieData, numericCols, categoricalCols };
+    return { 
+      barData, 
+      lineData, 
+      pieData, 
+      numericCols, 
+      categoricalCols,
+      bestCatCol: bestCatCol?.name || 'Category'
+    };
   };
 
   const chartData = prepareChartData();
