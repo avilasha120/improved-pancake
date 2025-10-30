@@ -258,13 +258,25 @@ async def process_google_sheets(input: GoogleSheetsInput):
         # Get summary statistics
         summary_stats = get_summary_stats(df)
         
-        # Generate basic insights
-        insights = f"""Dataset Analysis:
-
-• Total Records: {len(df)} rows across {len(df.columns)} columns
-• Data Types: {len([c for c in columns_info if c['data_type'] == 'numeric'])} numeric, {len([c for c in columns_info if c['data_type'] == 'categorical'])} categorical columns
-• The dataset appears well-structured and ready for analysis
-• Use the Chat feature to ask specific questions about your data"""
+        # Generate meaningful insights without AI (to avoid timeout)
+        numeric_count = len([c for c in columns_info if c['data_type'] == 'numeric'])
+        categorical_count = len([c for c in columns_info if c['data_type'] == 'categorical'])
+        date_count = len([c for c in columns_info if c['data_type'] == 'date'])
+        
+        # Calculate some basic stats
+        insights_parts = [f"**Dataset Overview:**"]
+        insights_parts.append(f"• Analyzed {len(df):,} records across {len(df.columns)} columns")
+        insights_parts.append(f"• Data composition: {numeric_count} numeric, {categorical_count} categorical, {date_count} date columns\\n")
+        
+        insights_parts.append(f"**Key Statistics:**")
+        
+        # Add numeric insights
+        if numeric_count > 0 and summary_stats.get('numeric_summary'):
+            for col_name, stats in list(summary_stats['numeric_summary'].items())[:2]:
+                mean_val = stats.get('mean', 0)
+                max_val = stats.get('max', 0)
+                min_val = stats.get('min', 0)
+                insights_parts.append(f\"• {col_name}: Average = {mean_val:,.2f}, Range = {min_val:,.2f} to {max_val:,.2f}\")\n        \n        # Add categorical insights\n        if categorical_count > 0 and summary_stats.get('categorical_summary'):\n            insights_parts.append(f\"\\n**Category Insights:**\")\n            for col_name, cat_data in list(summary_stats['categorical_summary'].items())[:2]:\n                top_item = max(cat_data.items(), key=lambda x: x[1])\n                total_items = len(cat_data)\n                insights_parts.append(f\"• {col_name}: {total_items} unique values, most frequent = '{top_item[0]}' ({top_item[1]} occurrences)\")\n        \n        insights_parts.append(f\"\\n💡 **Recommendation:** Use the 'Chat with Data' feature to ask specific questions like:\\n  - What are the top performers?\\n  - Show me trends over time\\n  - What patterns do you see?\")\n        \n        insights = \"\\n\".join(insights_parts)
         
         # Create dataset object
         dataset_name = input.name if input.name else f"Google Sheet - {sheet_id[:8]}"
