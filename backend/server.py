@@ -312,31 +312,27 @@ async def chat_with_data(request: ChatRequest):
         if not dataset:
             raise HTTPException(status_code=404, detail="Dataset not found")
         
-        # Prepare context
+        # Prepare context (keep concise)
         df = pd.DataFrame(dataset['raw_data'])
         
         # Build context for AI
         context = f"""
         Dataset: {dataset['name']}
         Rows: {dataset['row_count']}
-        Columns: {json.dumps(dataset['columns_info'], indent=2)}
-        Summary Stats: {json.dumps(dataset.get('summary_stats', {}), indent=2)}
+        Columns: {', '.join([c['name'] for c in dataset['columns_info'][:10]])}
         
-        Sample Data:
-        {df.head(20).to_string()}
+        Sample Data (first 10 rows):
+        {df.head(10).to_string()}
         """
         
         # Initialize chat
         chat = LlmChat(
             api_key=os.environ.get('EMERGENT_LLM_KEY'),
             session_id=f"chat-{request.dataset_id}",
-            system_message=f"""You are a data analysis assistant. You have access to a dataset and can answer questions about it. 
-            Provide specific, data-driven answers. When asked about trends, top performers, or predictions, use the actual data provided.
+            system_message=f"""You are a data analyst. Answer questions about the dataset clearly and concisely.
             
             Context:
-            {context}
-            
-            Answer questions clearly and provide specific numbers and insights from the data."""
+            {context}"""
         ).with_model("openai", "gpt-5")
         
         user_message = UserMessage(text=request.message)
@@ -356,7 +352,11 @@ async def chat_with_data(request: ChatRequest):
         raise
     except Exception as e:
         logging.error(f"Error in chat: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        # Return a helpful error message instead of failing completely
+        return ChatResponse(
+            response="I'm having trouble connecting to the AI service right now. Please try again in a moment.",
+            context_used=False
+        )
 
 @api_router.get("/chat/{dataset_id}")
 async def get_chat_history(dataset_id: str):
