@@ -104,6 +104,69 @@ def detect_column_types(df: pd.DataFrame) -> List[Dict[str, Any]]:
     
     return columns_info
 
+def determine_dataset_context(categorical_cols: List[str], numeric_cols: List[str]) -> Dict[str, Any]:
+    """Determine the domain and context of the dataset for smarter analysis"""
+    all_cols = [col.lower() for col in categorical_cols + numeric_cols]
+    
+    # Define domain patterns
+    domains = {
+        'student_academic': {
+            'keywords': ['student', 'grade', 'gpa', 'course', 'class', 'major', 'department', 'semester', 'score', 'exam'],
+            'type': 'Student Academic Data',
+            'domain': 'Education',
+            'focus_areas': ['academic performance', 'enrollment patterns', 'grade distributions', 'student demographics']
+        },
+        'ecommerce': {
+            'keywords': ['product', 'price', 'order', 'customer', 'payment', 'revenue', 'sales', 'purchase', 'cart', 'category'],
+            'type': 'E-commerce Transaction Data',
+            'domain': 'Business/Retail',
+            'focus_areas': ['sales performance', 'customer behavior', 'product analytics', 'revenue optimization']
+        },
+        'hr_employee': {
+            'keywords': ['employee', 'salary', 'department', 'position', 'hire', 'performance', 'manager', 'team'],
+            'type': 'Human Resources Data',
+            'domain': 'Human Resources',
+            'focus_areas': ['workforce analytics', 'compensation analysis', 'performance metrics', 'organizational structure']
+        },
+        'financial': {
+            'keywords': ['amount', 'balance', 'transaction', 'account', 'investment', 'portfolio', 'return', 'profit'],
+            'type': 'Financial Data',
+            'domain': 'Finance',
+            'focus_areas': ['financial performance', 'risk analysis', 'investment returns', 'transaction patterns']
+        },
+        'healthcare': {
+            'keywords': ['patient', 'diagnosis', 'treatment', 'medical', 'hospital', 'doctor', 'medication', 'health'],
+            'type': 'Healthcare Data',
+            'domain': 'Healthcare',
+            'focus_areas': ['patient outcomes', 'treatment effectiveness', 'healthcare utilization', 'medical trends']
+        },
+        'marketing': {
+            'keywords': ['campaign', 'click', 'impression', 'conversion', 'lead', 'channel', 'engagement', 'roi'],
+            'type': 'Marketing Analytics Data',
+            'domain': 'Marketing',
+            'focus_areas': ['campaign performance', 'customer acquisition', 'engagement metrics', 'conversion optimization']
+        }
+    }
+    
+    # Score each domain
+    domain_scores = {}
+    for domain_key, domain_info in domains.items():
+        score = sum(1 for keyword in domain_info['keywords'] if any(keyword in col for col in all_cols))
+        if score > 0:
+            domain_scores[domain_key] = score
+    
+    # Determine best match
+    if domain_scores:
+        best_domain = max(domain_scores, key=domain_scores.get)
+        return domains[best_domain]
+    else:
+        # Default generic context
+        return {
+            'type': 'General Dataset',
+            'domain': 'Data Analysis',
+            'focus_areas': ['data patterns', 'statistical insights', 'trend analysis', 'data quality']
+        }
+
 def generate_dynamic_suggestions(categorical_cols: List[str], numeric_cols: List[str]) -> str:
     """Generate context-aware suggestions based on actual dataset columns"""
     suggestions = []
