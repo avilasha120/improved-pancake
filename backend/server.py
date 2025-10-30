@@ -999,8 +999,28 @@ Or rephrase your question and I'll try again.""",
         raise
     except Exception as e:
         logging.error(f"Error in chat: {e}")
+        
+        # Provide helpful fallback with available columns
+        categorical_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'categorical']
+        numeric_cols = [c['name'] for c in dataset['columns_info'] if c['data_type'] == 'numeric']
+        
+        clean_categorical = [col for col in categorical_cols if 'id' not in col.lower()]
+        clean_numeric = [col for col in numeric_cols if 'id' not in col.lower()]
+        
+        response_text = "I couldn't find that specific data in your dataset.\n\n"
+        response_text += f"**Available Columns:**\n\n"
+        
+        if clean_numeric:
+            response_text += f"**Numeric Data**: {', '.join(clean_numeric)}\n"
+        if clean_categorical:
+            response_text += f"**Categorical Data**: {', '.join(clean_categorical)}\n"
+        
+        response_text += f"\n**Try asking about:**\n"
+        suggestions = generate_dynamic_suggestions(categorical_cols, numeric_cols)
+        response_text += suggestions
+        
         return ChatResponse(
-            response="I encountered an error processing your request. Please try rephrasing your question or ask about specific columns in your data.",
+            response=response_text,
             context_used=False
         )
 
